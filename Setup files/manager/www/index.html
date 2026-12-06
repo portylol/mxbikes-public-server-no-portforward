@@ -345,11 +345,13 @@ body:has(.savebar.show) #toast{bottom:86px}
     <div class="card"><h3>Active bans</h3><div class="tblwrap" style="max-height:34vh"><table id="tblActiveBans"></table></div></div>
     <div class="card"><h3>Active warnings <span class="sub" id="warnRule"></span></h3><div class="tblwrap" style="max-height:34vh"><table id="tblWarned"></table></div></div>
   </div>
+  <div class="card" style="margin-top:12px;display:none" id="reportsCard"><h3>Player reports <span class="sub">from /reportplayer and report tickets; handle them with the buttons in Discord</span></h3><div class="tblwrap" style="max-height:30vh"><table id="tblReports"></table></div></div>
+  <div class="card" style="margin-top:12px;display:none" id="dcBansCard"><h3>Banned on Discord <span class="sub">members banned with /member ban (roles removed, not kicked from Discord)</span></h3><div class="tblwrap" style="max-height:30vh"><table id="tblDcBans"></table></div></div>
   <div class="card" style="margin-top:12px"><h3>Punishment history</h3>
     <div class="filters">
       <input id="ufText" placeholder="Filter player / GUID / reason…" style="width:250px">
       <span class="lbl">Type:</span><span id="ufTypes" class="row"></span>
-      <select id="ufSource"><option value="">Any source</option><option value="manager">Manager (you)</option><option value="auto">Automatic</option><option value="discord">Discord bot</option><option value="in-game admin">In-game admin</option><option value="game">Game (polls, ping, anti-cheat)</option></select>
+      <select id="ufSource"><option value="">Any source</option><option value="manager">Manager (you)</option><option value="auto">Automatic</option><option value="discord">Discord bot</option><option value="in-game admin">Game admin</option><option value="game">Game (polls, ping, anti-cheat)</option></select>
       <select id="ufTime"><option value="0">All time</option><option value="1">Last hour</option><option value="24">Last 24 h</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option></select>
       <span class="spacer"></span><span class="muted" id="ufCount"></span><button class="b sm" id="ufExport">Export CSV</button>
     </div>
@@ -375,25 +377,6 @@ body:has(.savebar.show) #toast{bottom:86px}
     <div class="tblwrap" style="max-height:40vh"><table id="tblLogs"></table></div></div>
 </section>
 
-<!-- RESULTS -->
-<section class="tab" id="t-results">
-  <div id="statsNote"></div>
-  <div class="grid cols2">
-    <div class="card"><h3>Track records <span class="sub">fastest lap per track</span></h3>
-      <div class="filters"><input id="lbText" placeholder="Filter track / rider / bike…" style="width:240px"></div>
-      <div class="tblwrap" style="max-height:45vh"><table id="tblRecords"></table></div></div>
-    <div class="card"><h3>Leaderboard <span class="sub" id="lbTrackName"></span></h3>
-      <div class="filters"><select id="lbTrack"></select></div>
-      <div class="tblwrap" style="max-height:45vh"><table id="tblBoard"></table></div></div>
-  </div>
-  <div class="card" style="margin-top:12px"><h3>Sessions</h3>
-    <div class="filters"><input id="rsText" placeholder="Filter track / session / rider…" style="width:240px"><label class="chk"><input type="checkbox" id="rsRaces">Races only</label><span class="spacer"></span><button class="b sm" id="rsImport">Check for new results now</button></div>
-    <div id="rsList"></div></div>
-  <div class="card" style="margin-top:12px"><h3>Exported files <span class="sub mono" id="rfDir"></span></h3>
-    <div class="filters"><input id="rfText" placeholder="Filter…" style="width:240px"><button class="b sm" id="rfRefresh">Refresh</button></div>
-    <div class="tblwrap" style="max-height:30vh"><table id="tblResults"></table></div></div>
-</section>
-
 <!-- DISCORD -->
 <section class="tab" id="t-discord">
   <div class="grid cards" id="dcCards"></div>
@@ -410,8 +393,11 @@ body:has(.savebar.show) #toast{bottom:86px}
         <li>Turn the bot on and save. Once it says <b>Connected</b>, use <b>Invite the bot</b> to add it to your server (it needs the <i>bot</i> and <i>applications.commands</i> scopes - the link includes both).</li>
         <li>Optional: add log channels below (right-click a channel → Copy Channel ID), or use webhooks instead (Channel settings → Integrations → Webhooks → New Webhook → Copy URL). Webhooks work without the bot.</li>
       </ol>
-      <p class="small muted" style="margin-top:8px">Commands: <span class="mono">/status /players /player /leaderboard /results</span> (everyone) · <span class="mono">/warn /unwarn /kick /tempban /punishments /say</span> (moderators) · <span class="mono">/ban /unban /restart /console</span> (admins). Every command is logged with the Discord name of who ran it.</p></div>
+      <p class="small muted" style="margin-top:8px">Commands: <span class="mono">/status /players /player /link /reportplayer</span> (everyone) · <span class="mono">/warn /unwarn /kick /tempban /punishments /say</span> (moderators) · <span class="mono">/ban /unban /restart /console</span> (admins). Every command is logged with the Discord name of who ran it.</p></div>
   </div>
+  <div class="card" style="margin-top:12px"><h3>⚡ Quick setup <span class="sub">from the MXB Server Setup bot</span></h3>
+    <p class="small muted" style="margin:0 0 8px">Invited the <b>MXB Server Setup</b> bot to a new Discord server? It built your roles and channels and posted a setup code starting with <span class="mono">MXB1:</span> in <b>#manager-setup</b>. Paste it here: the server ID, staff / Banned / Linked / Whitelisted roles, tickets, appeals, reports and all log channels are filled in, and the ticket buttons are posted once your bot connects.</p>
+    <div class="row"><input id="dcCode" placeholder="MXB1:..." style="flex:1;min-width:260px" class="mono" autocomplete="off" spellcheck="false"><button class="b primary" id="dcImport">Use this setup code</button></div></div>
   <div class="card" style="margin-top:12px"><h3>Bot log channels <span class="sub">the bot posts to these channels</span></h3>
     <div id="dcChannels"></div>
     <div class="row" style="margin-top:8px"><button class="b sm" id="dcAddChannel">+ Add channel</button><span class="spacer"></span><button class="b sm" id="dcTestChannels">Send test message</button></div></div>
@@ -440,6 +426,10 @@ body:has(.savebar.show) #toast{bottom:86px}
       </div>
       <div id="sx-linking">
         <div class="note small" style="margin-top:18px"><b>For roles to work:</b> the bot needs the <b>Manage Roles</b> permission, and in Server Settings → Roles its role must be <b>above</b> the Linked and Banned roles. If you invited the bot before this update, invite it again from the <a href="#" onclick="showTab('discord');return false">Discord</a> tab (the link now asks for Manage Roles).<br>Why no <span class="mono">!link</span> in game? The MX Bikes dedicated server doesn't pass players' chat to anything outside the game, so the manager can't read commands typed in game. Joining the server is the proof instead: only the owner of a GUID can connect with it.</div>
+      </div>
+      <div id="sx-tickets">
+        <div class="row" style="margin-top:16px"><button class="b primary" id="tkPost">Post the ticket buttons</button><button class="b" id="tkLock">Hide all other channels from the Banned role</button></div>
+        <div class="note small" style="margin-top:12px"><b>Set up once:</b> save the IDs above, then click <b>Post the ticket buttons</b>. Click <b>Hide all other channels…</b> so banned members only see the appeal channel (run it again after you add new channels).<br>The bot needs <b>Manage Channels</b> and <b>Manage Roles</b>. If you invited it before, invite it again from the <a href="#" onclick="showTab('discord');return false">Discord</a> tab.<br>In a ticket, staff get buttons: <b>Accept &amp; unban</b> (appeals), <b>Remove that link</b> (account reports) and <b>Close ticket</b>.</div>
       </div>
       <div id="sx-whitelist"><div class="note warn small" style="margin-top:18px">Turn this on only after adding yourself and your players to the whitelist, or they'll be removed too. Restart the server after turning it on or off so the game reloads server.ini.<br>With whitelisted Discord roles set, the manager does the checking itself (so new players can join to confirm their <span class="mono">/link</span>), and checks everyone's roles again every 5 minutes.</div></div>
       <div id="sx-logging">
@@ -533,7 +523,7 @@ const fmtDate = t => t ? new Date(t).toLocaleString() : "–";
 const ago = t => t ? fmtDur((Date.now()-t)/1000)+" ago" : "–";
 
 // ---------- tabs
-const TABS = [["dash","Dashboard"],["console","Console"],["players","Players"],["punish","Punishments"],["traffic","Traffic"],["net","PC Network"],["fw","Bans & Firewall"],["config","Game Config"],["playit","playit"],["events","Events"],["results","Results"],["discord","Discord"],["settings","Settings"]];
+const TABS = [["dash","Dashboard"],["console","Console"],["players","Players"],["punish","Punishments"],["traffic","Traffic"],["net","PC Network"],["fw","Bans & Firewall"],["config","Game Config"],["playit","playit"],["events","Events"],["discord","Discord"],["settings","Settings"]];
 let curTab = localStorage.getItem("tab") || "dash";
 $("#nav").innerHTML = TABS.map(([id,n]) => `<button data-t="${id}">${n}${id==="events"?'<span class="badge" id="evBadge" style="display:none"></span>':""}</button>`).join("");
 $("#nav").onclick = e => { const b=e.target.closest("button"); if(b) showTab(b.dataset.t); };
@@ -860,6 +850,28 @@ function renderPunish(){
     {k:"last",h:"Last warning",f:w=>{ const l = H.filter(s=>s.Guid===w.guid && s.Action==="warn" && !s.Cleared).sort((a,b)=>b.T-a.T)[0]; return l?`${esc(l.Reason||"")} <span class="muted small">${ago(l.T)}</span>`:""; }},
     {k:"act",h:"",f:w=>btn("warn","Warn",w.guid,w.name) + " " + btn("unwarn","Clear",w.guid,w.name)}
   ], PUN.warned, {sort:"count", asc:false, empty:"No active warnings", rerender:renderPunish});
+  const RP = PUN.reports || [];
+  $("#reportsCard").style.display = RP.length ? "" : "none";
+  renderTable("tblReports", [
+    {k:"id",h:"#",f:r=>`<span class="mono">${esc(r.id)}</span>`},
+    {k:"rider",h:"Rider",f:r=>`<b>${esc(r.rider||"")}</b>`},
+    {k:"reporter",h:"Reported by",f:r=>esc(r.reporter||r.reporterId)},
+    {k:"reason",h:"What happened",f:r=>esc(r.reason||"") + (r.clip?` <a href="${esc(r.clip)}" target="_blank" rel="noopener">clip</a>`:"")},
+    {k:"t",h:"When",f:r=>ago(r.t), sv:r=>-r.t},
+    {k:"outcome",h:"Decision",f:r=>r.outcome?`<b>${esc(r.outcome)}</b> <span class="muted small">by ${esc(r.by||"")}: ${esc(r.decision||"")}</span>`:`<span class="tag warn">waiting</span>`}
+  ], RP, {sort:"t", asc:false, empty:"", rerender:renderPunish});
+  const DB = PUN.discordBans || [];
+  $("#dcBansCard").style.display = DB.length ? "" : "none";
+  renderTable("tblDcBans", [
+    {k:"name",h:"Member",f:b=>`<b>${esc(b.name||b.id)}</b> <span class="muted small mono">${esc(b.id)}</span>`},
+    {k:"rider",h:"Linked rider",f:b=>b.rider?esc(b.rider):`<span class="muted">not linked</span>`},
+    {k:"type",h:"Type",f:b=>`<span class="tag ban">${b.type==="temp"?"temporary":"permanent"}</span>`},
+    {k:"reason",h:"Reason",f:b=>esc(b.reason||"")},
+    {k:"by",h:"By",f:b=>esc(b.by||"–")},
+    {k:"since",h:"Banned",f:b=>ago(b.since), sv:b=>-b.since},
+    {k:"until",h:"Expires",f:b=>b.type==="temp"?fmtDate(b.until):"never", sv:b=>b.until||9e15},
+    {k:"act",h:"",f:b=>`<button class="b sm good" data-dcunban="${esc(b.id)}">Unban</button>`}
+  ], DB, {sort:"since", asc:false, empty:"", rerender:renderPunish});
   // history
   const m = textMatcher($("#ufText").value), types = $$(".ufType").filter(c=>c.checked).map(c=>c.value), src = $("#ufSource").value, hrs = +$("#ufTime").value;
   const typeOk = a => SANC_GROUPS.some(([k,,f]) => types.includes(k) && f(a));
@@ -954,13 +966,6 @@ async function openCard(guid){
     <div class="card"><h3>Notes</h3><textarea id="cNote" rows="5" style="width:100%;box-sizing:border-box" placeholder="Private notes about this player…">${esc(r.Notes||"")}</textarea>
       <div class="row" style="margin-top:6px"><button class="b sm primary" id="cNoteSave">Save note</button><span class="muted small">Last left because: ${esc(r.LastLeaveReason||"–")}</span></div></div>
   </div>
-  <div class="card" style="margin-top:12px"><h3>Racing</h3>
-    <div class="grid cards">${(()=>{ const x=d.racing||{}; return stat("Races", x.races||0, `${x.sessions||0} sessions · ${x.totalLaps||0} laps`) + stat("Wins", x.wins||0, `${x.podiums||0} podiums`) + stat("Best finish", x.bestFinish?("P"+x.bestFinish):"–", x.avgFinish?`average P${x.avgFinish}`:"") + stat("Tracks", (x.tracks||[]).length, (x.bikes||[]).length+" bikes ridden"); })()}</div>
-    <div class="grid cols2" style="margin-top:10px">
-      <div><h3 class="small">Fastest laps</h3><div class="tblwrap" style="max-height:30vh"><table id="cLaps"></table></div></div>
-      <div><h3 class="small">Bikes</h3><div class="tblwrap" style="max-height:30vh"><table id="cBikes"></table></div></div>
-    </div>
-    <h3 class="small" style="margin-top:10px">Results</h3><div class="tblwrap" style="max-height:34vh"><table id="cRes"></table></div></div>
   <div class="card" style="margin-top:12px"><h3>Punishments <span class="sub">${sanc.length} total</span></h3><div class="tblwrap" style="max-height:30vh"><table id="cSanc"></table></div></div>
   <div class="card" style="margin-top:12px"><h3>Sessions <span class="sub">${sessions.length} recorded${sessions.length>300?" (showing last 300)":""}</span></h3><div class="tblwrap" style="max-height:40vh"><table id="cSess"></table></div></div>`;
   $("#pcard").innerHTML = h;
@@ -971,29 +976,6 @@ async function openCard(guid){
     {k:"Last",h:"Last used",f:n=>n.Last?ago(n.Last):"–"},
     {k:"Count",h:"Joins",f:n=>n.Count??"–"}
   ], names, {sort:"First", asc:true});
-  const rc = d.racing || {};
-  renderTable("cLaps", [
-    {k:"track",h:"Track",f:x=>`<b>${esc(x.track)}</b>`},
-    {k:"ms",h:"Best lap",f:x=>`<span class="mono">${esc(x.time)}</span>`},
-    {k:"rank",h:"Rank",f:x=>x.rank?("#"+x.rank):"–"},
-    {k:"bike",h:"Bike",f:x=>esc(x.bike||"–")},
-    {k:"t",h:"Set",f:x=>ago(x.t)}
-  ], rc.bestLaps||[], {sort:"track", asc:true, empty:"No lap times yet"});
-  renderTable("cBikes", [
-    {k:"bike",h:"Bike",f:x=>`<b>${esc(x.bike)}</b>`},
-    {k:"sessions",h:"Sessions"},{k:"races",h:"Races"},{k:"wins",h:"Wins"},
-    {k:"best",h:"Best lap",f:x=>x.best?`<span class="mono">${fmtLap(x.best)}</span>`:"–"}
-  ], rc.bikes||[], {sort:"sessions", asc:false, empty:"–"});
-  renderTable("cRes", [
-    {k:"T",h:"When",f:x=>fmtDate(x.T)},
-    {k:"Track",h:"Track",f:x=>esc(x.Track)},
-    {k:"Session",h:"Session",f:x=>esc(x.Session)},
-    {k:"Pos",h:"Pos",f:x=>x.Pos?`${x.Pos===1&&/race/i.test(x.Session)?"🏆 ":""}P${x.Pos}<span class="muted small"> / ${x.Entrants||"?"}</span>`:"–"},
-    {k:"Bike",h:"Bike",f:x=>esc(x.Bike||"–")},
-    {k:"BestLapMs",h:"Best lap",f:x=>x.BestLapMs?`<span class="mono">${fmtLap(x.BestLapMs)}</span>`:"–"},
-    {k:"Laps",h:"Laps",f:x=>x.Laps||"–"},
-    {k:"TotalMs",h:"Time",f:x=>x.TotalMs?`<span class="mono">${fmtLap(x.TotalMs)}</span>`:"–"}
-  ], rc.results||[], {sort:"T", asc:false, empty:"No results yet. They're recorded when the game exports results at the end of a session."});
   renderTable("cSanc", [
     {k:"T",h:"When",f:s=>`${fmtDate(s.T)} <span class="muted small">${ago(s.T)}</span>`},
     {k:"Action",h:"Type",f:s=>sancTag(s.Action), sv:s=>sancLabel(s.Action)},
@@ -1113,15 +1095,18 @@ const SET_PAGES = [
     ["Discord.Texts.WhitelistChat","textarea","Chat message for players not on the whitelist","{name}. A | starts a new chat line."],
     ["Discord.Texts.WhitelistLinkChat","textarea","Chat message when whitelisted roles are set","Shown instead to players who haven't linked yet. {name}. After /link in Discord they join again and are let in."]]},
   {g:"Discord", id:"discordperms", ic:"🔐", name:"Bot Permissions", desc:"Who can use the manager's Discord bot commands.", fields:[
-    ["Discord.CommandRoleIds","roles","Lock all commands to role IDs","Only people with one of these roles can use the bot's commands. Leave empty so everyone can use the public ones (/status /players /player /leaderboard /results). Admins and moderators can always use them. /link stays open to everyone unless you lock it below."],
+    ["Discord.CommandRoleIds","roles","Lock all commands to role IDs","Only people with one of these roles can use the bot's commands. Leave empty so everyone can use the public ones (/status /players /player). Admins and moderators can always use them. /link stays open to everyone unless you lock it below."],
     ["Discord.AdminRoleIds","roles","Admin role IDs","/ban /unban /restart /console plus everything moderators can do."],
     ["Discord.ModRoleIds","roles","Moderator role IDs","/warn /unwarn /kick /tempban /punishments /say"],
-    ["Discord.PublicCommands","bool","Public commands for everyone","Off = only moderators and admins can use /status /players /player /leaderboard /results."],
-    ["Discord.Commands","cmds","Each command","Turn single commands off, or lock one to specific role IDs (that replaces who can normally use it; admins can always use enabled commands). Turning a command off removes it from Discord's / menu."]]},
+    ["Discord.PublicCommands","bool","Public commands for everyone","Off = only moderators and admins can use /status /players /player."],
+    ["Discord.Commands","cmds","Each command","Turn single commands off, or lock one to specific role IDs (that replaces who can normally use it; admins can always use enabled commands). Turning a command off removes it from Discord's / menu. /member warn, /member ban… (for Discord users) follow the switch and lock of /warn, /ban…"]]},
   {g:"Discord", id:"linking", ic:"🔗", name:"Account Linking", desc:"Players connect their Discord account to their MX Bikes rider: they type /link with their in-game name, race number or GUID in your Discord, then join the server within 5 minutes to prove it's them. Staff can also link anyone by hand from the player card. One rider per Discord account.", fields:[
     ["Discord.LinkEnabled","bool","Allow players to link accounts","Adds /link and /unlink to Discord."],
     ["Discord.LinkedRoleId","id","Linked role ID","Optional. Given to everyone who links. The bot needs Manage Roles and its role must be above this role."],
     ["Discord.BannedRoleId","id","Banned role ID","Optional. Given to linked players while they're banned, removed when the ban ends."],
+    ["Discord.RequireLink","bool","Require a linked Discord account to play","Players must be in your Discord server and have linked their rider. Others are told how (invite + /link) and removed after the same 30 s as banned players. If the bot is offline nobody is removed for this."],
+    ["Discord.InviteUrl","text","Discord invite link","Shown to players who still need to join, e.g. https://discord.gg/abc123"],
+    ["Discord.StripRolesOnBan","bool","Banned members lose their roles","Bans never kick anyone from Discord. On: all their roles are removed (and given back on unban) and they get the Banned role, so they only see the appeal channel. Off: they only get the Banned role."],
     ["Discord.LinkedBans","bool","Linked players: refuse at the door, tell them on Discord","On: a banned linked player can't join at all. The bot DMs them who banned them, the reason and how long, and gives them the Banned role. Unlinked players still get the in-game notice."],
     ["Discord.DmPunishments","bool","DM linked players about warnings and kicks","Bans and unbans are always DMed while the option above is on."],
     ["Discord.BanNoticeChannelId","id","Fallback channel ID","If a player's DMs are closed, the bot mentions them here instead. Leave empty to skip."]]},
@@ -1133,14 +1118,21 @@ const SET_PAGES = [
     ["Discord.Texts.WarnDm","textarea","Warning DM",""],
     ["Discord.Texts.KickDm","textarea","Kick DM",""],
     ["Discord.Texts.LinkedDm","textarea","Linked DM","Sent when someone links their account."],
-    ["Discord.Texts.LinkedChat","text","Game chat: account linked","{name} {discord}"]]},
+    ["Discord.Texts.LinkedChat","text","Game chat: account linked","{name} {discord}"],
+    ["Discord.Texts.RequireLinkChat","textarea","Game chat: Discord link required","{name} {invite}"],
+    ["Discord.Texts.ReportDmTitle","text","Report reviewed DM title","Sent to whoever made a report once staff decide."],
+    ["Discord.Texts.ReportDm","textarea","Report reviewed DM","{rider} {outcome} {reason} {admin} {name} (the reporter) {id} (report number)"]]},
+  {g:"Discord", id:"tickets", ic:"🎫", name:"Tickets & Reports", desc:"Private ticket channels for ban appeals, player reports and \"someone linked my MX Bikes account\" problems, plus /reportplayer. Staff handle reports with the buttons on each report (No action, Warn, Kick, Temp ban, Ban) and the reporter is DMed the decision. Each ticket can only be seen by that member, your moderator/admin roles and the bot.", fields:[
+    ["Discord.TicketCategoryId","id","Ticket category ID","New ticket channels go in this category. Right-click the category → Copy Category ID."],
+    ["Discord.AppealChannelId","id","Appeal channel ID","The one channel banned members can still see. The bot posts an \"Appeal my ban\" button there."],
+    ["Discord.SupportChannelId","id","Account problem channel ID","The bot posts the \"Report a player\" and \"Someone linked my MX Bikes account\" buttons there. Can be any channel members can see."],
+    ["Discord.ReportChannelId","id","Report log channel ID","/reportplayer reports go here with action buttons. Make it staff only."]]},
   {g:"Discord", id:"card", ic:"🪪", name:"Player Card", desc:"What /player shows. Everyone = all members, Staff only = moderators and admins (normal members don't see it), Hidden = nobody.", fields:[
     ["Discord.Card.Status","vis","Online status",""],["Discord.Card.PlayTime","vis","Play time and sessions",""],["Discord.Card.FirstSeen","vis","First / last seen",""],
-    ["Discord.Card.Racing","vis","Race stats",""],["Discord.Card.BestLaps","vis","Best laps",""],["Discord.Card.Names","vis","Other names",""],
+    ["Discord.Card.Names","vis","Other names",""],
     ["Discord.Card.Discord","vis","Linked Discord account",""],["Discord.Card.Guid","vis","GUID",""],["Discord.Card.Warnings","vis","Warnings",""],
     ["Discord.Card.Ban","vis","Ban status",""],["Discord.Card.Punishments","vis","Punishment history",""]]},
-  {g:"Data", id:"stats", ic:"🏁", name:"Race Stats & Alerts", desc:"", fields:[
-    ["TrackRaceStats","bool","Track race stats","Turns on the game's results export and records lap times, bikes and results per player."],
+  {g:"Data", id:"stats", ic:"🔔", name:"Alerts", desc:"", fields:[
     ["AlertKeywords","list","Alert keywords","Comma separated. An alert is raised when any console line contains one."]]},
   {g:"Data", id:"logging", ic:"📝", name:"Logging", desc:"", fields:[
     ["DebugLogging","bool","Debug logging","Writes detailed internals to debug-DATE.log. Only needed when reporting a bug."],
@@ -1206,6 +1198,17 @@ function markDirty(){
 $("#setSide").onclick = e => { const b = e.target.closest("[data-sp]"); if(b) showSetPage(b.dataset.sp); };
 $("#setMain").addEventListener("input", e => { if(e.target.closest(".sfields")) markDirty(); });
 $("#setMain").addEventListener("change", e => { if(e.target.closest(".sfields")) markDirty(); });
+$("#dcImport").onclick = async () => {
+  const code = $("#dcCode").value.trim(); if(!code){ toast("Paste the setup code first.", true); return; }
+  const r = await api("/api/discord/import", {code});
+  if(!r || !r.ok){ toast((r && r.error) || "Couldn't use that code.", true); return; }
+  $("#dcCode").value = "";
+  toast("Set up: " + r.summary + (r.hasToken ? ". Reconnecting the bot…" : ". Now paste your bot token above and save."));
+  setTimeout(() => loadDiscord(), 800);
+};
+$("#tkPost").onclick = () => { if(setDirty){ toast("Save your settings first.", true); return; } act("/api/discord/tickets/post", {}, "Ticket buttons posted"); };
+$("#tkLock").onclick = () => { if(setDirty){ toast("Save your settings first.", true); return; } if(confirm("Hide every channel except the appeal channel from the Banned role?")) act("/api/discord/lockbanned", {}, "Channels hidden from the Banned role"); };
+$("#tblDcBans").addEventListener("click", async e => { const b = e.target.closest("[data-dcunban]"); if(!b) return; if(!confirm("Lift this member's Discord ban and give their roles back?")) return; await act("/api/discord/member-unban", {id:b.dataset.dcunban}, "Unbanned"); loadPunish && loadPunish(); });
 $("#setReset").onclick = () => { setSnap = ""; renderSettings(); };
 $("#setSave").onclick = async () => {
   for(const f of SET_ALL.filter(f => f[1]==="id")){ const v = sRead(f).trim(); if(v && !/^\d{15,22}$/.test(v)){ toast(`"${v}" isn't a Discord ID. Turn on Developer Mode, then right-click → Copy ID.`, true); showSetPage(SET_PAGES.find(p=>p.fields.includes(f)).id); return; } }
@@ -1332,7 +1335,7 @@ onTab.fw = loadFw;
 // Fields marked v:true were confirmed against this server build; others come from the game's setting names.
 const INI_SCHEMA = [
   {sec:"connection", title:"Connection", fields:[
-    {k:"name",label:"Server name",v:1},{k:"password",label:"Join password",v:1,hint:"Empty = public"},{k:"admin_password",label:"Admin password",v:1,hint:"Lets players log in as admin in game chat"},
+    {k:"name",label:"Server name",v:1},{k:"password",label:"Join password",v:1,hint:"Empty = public"},{k:"admin_password",label:"Admin password",v:1,hint:"Join your server from MX Bikes' server list and type this in the Password box to get the in-game Admin button (pits / race info screen). Restart the server after changing it"},
     {k:"maxclient",label:"Max players",type:"int",v:1,def:20},{k:"bandwidth",label:"Bandwidth",type:"select",v:1,def:"2",opts:[["0","Very low"],["1","Low"],["2","Medium"],["3","High"],["4","Very high"]]},
     {k:"max_ping",label:"Max ping (ms)",type:"int",v:1,hint:"0 or empty = no limit"},{k:"location",label:"Location",v:1},
     {k:"polls_disable",label:"Disable polls",type:"bool"},
@@ -1454,55 +1457,6 @@ function renderLogs(){ const m=textMatcher($("#lfText").value), k=$("#lfKind").v
     logFiles.filter(r=>m(r.name) && (!k || r.name.startsWith(k+"-"))), {sort:"modified", asc:false, empty:"No log files yet", rerender: renderLogs}); }
 $("#lfText").addEventListener("input", renderLogs); $("#lfKind").addEventListener("input", renderLogs); $("#lfRefresh").onclick = loadLogs;
 onTab.events = () => { renderEvents(); $("#efMarkRead").click(); loadLogs(); };
-
-// ---------- results
-let results = [];
-async function loadResults(){ results = await api("/api/results"); renderResults(); }
-function renderResults(){ const m=textMatcher($("#rfText").value); renderTable("tblResults", [{k:"name",h:"File",f:r=>`<a href="/results/${encodeURIComponent(r.name)}" target="_blank">${esc(r.name)}</a>`},{k:"size",h:"Size",f:r=>fmtBytes(r.size)},{k:"modified",h:"Modified",f:r=>fmtDate(r.modified)}], results.filter(r=>m(r.name)), {sort:"modified", asc:false, empty:"No results exported yet", rerender: renderResults}); }
-$("#rfText").addEventListener("input", renderResults); $("#rfRefresh").onclick = loadResults;
-let boards = [], rsessions = [], statSum = null;
-async function loadStats(){
-  try{ [statSum, boards, rsessions] = await Promise.all([api("/api/stats/summary"), api("/api/stats/leaderboards"), api("/api/stats/sessions")]); }catch{ return; }
-  $("#rfDir").textContent = statSum.dir;
-  $("#statsNote").innerHTML = !statSum.enabled ? `<div class="note warn">Race stats are off. Turn on "Track race stats" in Settings.</div>`
-    : !statSum.export ? `<div class="note warn">The game's results export isn't on yet. The manager turns it on in server.ini when it starts; restart the server once so the game picks it up.</div>`
-    : statSum.entries ? "" : `<div class="note">Waiting for the first results. The game writes them at the end of each session (practice, qualifying, races), then lap times and results show up here and on each player's card.${statSum.lastError?` <span class="bad">Last problem: ${esc(statSum.lastError)}</span>`:""}</div>`;
-  const sel = $("#lbTrack"), cur = sel.value;
-  sel.innerHTML = boards.map(b=>`<option>${esc(b.track)}</option>`).join("");
-  if(cur && boards.some(b=>b.track===cur)) sel.value = cur;
-  renderBoards(); renderSessions();
-}
-function renderBoards(){
-  const m = textMatcher($("#lbText").value);
-  const rec = boards.map(b=>({track:b.track, ...b.laps[0]})).filter(r=>m(`${r.track} ${r.name} ${r.bike}`));
-  renderTable("tblRecords", [
-    {k:"track",h:"Track",f:r=>`<b>${esc(r.track)}</b>`},
-    {k:"ms",h:"Lap",f:r=>`<span class="mono">${esc(r.time)}</span>`},
-    {k:"name",h:"Rider",f:r=>r.guid?plink(r.guid,r.name):esc(r.name)},
-    {k:"bike",h:"Bike",f:r=>esc(r.bike||"–")},
-    {k:"t",h:"Set",f:r=>ago(r.t)}
-  ], rec, {sort:"track", asc:true, empty:"No lap times yet", rerender:renderBoards});
-  const b = boards.find(x=>x.track===$("#lbTrack").value) || boards[0];
-  $("#lbTrackName").textContent = b ? b.track : "";
-  renderTable("tblBoard", [
-    {k:"pos",h:"#",f:r=>r.pos},
-    {k:"name",h:"Rider",f:r=>r.guid?plink(r.guid,r.name):esc(r.name)},
-    {k:"ms",h:"Lap",f:r=>`<span class="mono">${esc(r.time)}</span>`},
-    {k:"gap",h:"Gap",f:r=>r.pos>1?`+${((r.ms-b.laps[0].ms)/1000).toFixed(3)}`:""},
-    {k:"bike",h:"Bike",f:r=>esc(r.bike||"–")},
-    {k:"t",h:"Set",f:r=>ago(r.t)}
-  ], b ? b.laps.map((x,i)=>({pos:i+1, ...x})) : [], {empty:"No lap times yet"});
-}
-function renderSessions(){
-  const m = textMatcher($("#rsText").value), racesOnly = $("#rsRaces").checked;
-  const list = rsessions.filter(s => (!racesOnly || /race/i.test(s.session)) && m(`${s.track} ${s.session} ${s.entries.map(e=>e.name).join(" ")}`)).slice(0,40);
-  $("#rsList").innerHTML = list.length ? list.map(s => `<details style="margin-bottom:6px"><summary><b>${esc(s.session)}</b> · ${esc(s.track)} · <span class="muted">${fmtDate(s.t)} · ${s.entries.length} riders · winner ${esc(s.entries[0]?.name||"–")}</span></summary>
-    <div class="tblwrap"><table>${"<tr><th>Pos</th><th>Rider</th><th>Bike</th><th>Best lap</th><th>Laps</th><th>Time</th><th>Gap</th></tr>"+s.entries.map(e=>`<tr><td>${e.pos}</td><td>${e.guid?plink(e.guid,e.name):esc(e.name)}</td><td>${esc(e.bike||"–")}</td><td class="mono">${esc(e.best)}</td><td>${e.laps||"–"}</td><td class="mono">${esc(e.total)}</td><td>${esc(e.gap||e.status||"")}</td></tr>`).join("")}</table></div></details>`).join("") : '<span class="muted">No sessions recorded yet</span>';
-}
-$("#lbText").addEventListener("input", renderBoards); $("#lbTrack").addEventListener("change", renderBoards);
-$("#rsText").addEventListener("input", renderSessions); $("#rsRaces").addEventListener("change", renderSessions);
-$("#rsImport").onclick = async () => { await act("/api/stats/import", {}, "Checked for new results"); loadStats(); loadResults(); };
-onTab.results = () => { loadResults(); loadStats(); };
 
 // ---------- discord
 let DCS = null;
@@ -1648,7 +1602,7 @@ async function loadLogKinds(){
     {k:"bytes",h:"Size",f:l=>fmtBytes(l.bytes)},
     {k:"act",h:"",f:l=>l.files?`<button class="b sm danger" data-lgdel="${l.kind}">Delete files</button>`:""}
   ], logKinds, {empty:"–"});
-  const DATA = [["console","Console history","The console lines shown in the Console tab (saved log files are separate)"],["events","Events list","The Events tab list"],["players","Player history","Everyone who's joined, except players who are currently banned"],["sessions","Sessions & play time","Join/leave history and play time for every player"],["punishments","Punishment history","Past warnings, kicks and bans (active bans stay)"],["notes","Player notes","Every note you've written on players"],["races","Race stats","Lap times, results and leaderboards"]];
+  const DATA = [["console","Console history","The console lines shown in the Console tab (saved log files are separate)"],["events","Events list","The Events tab list"],["players","Player history","Everyone who's joined, except players who are currently banned"],["sessions","Sessions & play time","Join/leave history and play time for every player"],["punishments","Punishment history","Past warnings, kicks and bans (active bans stay)"],["notes","Player notes","Every note you've written on players"]];
   renderTable("tblData", [{k:"n",h:"Data",f:d=>`<b>${d[1]}</b>`},{k:"a",h:"",f:d=>`<span class="muted small">${d[2]}</span>`},{k:"x",h:"",f:d=>`<button class="b sm danger" data-clr="${d[0]}">Clear</button>`}], DATA);
 }
 $("#tblLogKinds").addEventListener("click", async e => { const b = e.target.closest("[data-lgdel]"); if(!b) return; if(!confirm(`Delete every saved ${b.dataset.lgdel} log file? This can't be undone.`)) return; await act("/api/logs/clear", {kind:b.dataset.lgdel}, "Deleted"); loadLogKinds(); });

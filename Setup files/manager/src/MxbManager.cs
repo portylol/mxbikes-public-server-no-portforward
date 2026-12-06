@@ -91,7 +91,7 @@ namespace MxbManager
         public bool DebugLogging = false;
         public int LogRetentionDays = 30;       // 0 = keep forever
         public List<string> LogDisabled = new List<string>();   // log kinds not written to disk (see Log.Kinds)
-        public bool TrackRaceStats = true;      // turn on the game's XML results export and import lap times / results
+        public bool TrackRaceStats = false;     // no longer used (race stats were removed); kept so old config files load
         public DiscordConfig Discord = new DiscordConfig();
     }
 
@@ -203,7 +203,6 @@ namespace MxbManager
             new[] { "console", "The game server's own console" },
             new[] { "players", "Every join and leave with GUID and time" },
             new[] { "bans", "Every warn, kick, ban, unban and blocked rejoin" },
-            new[] { "races", "Race results and lap times imported from the game's results export" },
             new[] { "debug", "Detailed internals for troubleshooting" },
             new[] { "traffic", "One row per minute of traffic stats (CSV, opens in Excel)" },
         };
@@ -634,7 +633,6 @@ namespace MxbManager
             }
             if ((m = reClients.Match(t)).Success) { ReportedClients = int.Parse(m.Groups[1].Value); return; }
             if (t.StartsWith("Track: ")) { CurrentTrack = t.Substring(7).Trim(); return; }
-            if (t.StartsWith("Results exported") && !Replaying) { ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(4000); try { Stats.Tick(true); } catch { } }); return; }
             if (cat == "session" && reSession.IsMatch(t)) Session = t;
         }
 
@@ -655,7 +653,7 @@ namespace MxbManager
             historyDirty = true;
             Log.Write("players", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " JOIN  #" + p.Num + " " + p.Name + " GUID " + p.Guid + (p.Spectator ? " (spectator)" : ""));
             try { Links.OnJoin(p); } catch (Exception e) { Log.Error("links", e.Message); }   // finishes a waiting Discord /link
-            if (r.BanType == null && Program.Cfg.WhitelistOnly) { var wp = p; ThreadPool.QueueUserWorkItem(delegate { Punish.EnforceWhitelist(wp); }); }
+            if (r.BanType == null && (Program.Cfg.WhitelistOnly || (Program.Cfg.Discord != null && Program.Cfg.Discord.RequireLink))) { var wp = p; ThreadPool.QueueUserWorkItem(delegate { Punish.EnforceAccess(wp); }); }
             if (r.BanType != null)
             {
                 if (Program.Cfg.BanNoticeOnJoin || r.BanType == "session") { var pp = p; ThreadPool.QueueUserWorkItem(delegate { Punish.EnforceOnJoin(pp); }); }
@@ -697,7 +695,8 @@ namespace MxbManager
                 }
             }
             string label = action == "ban-temp" ? "TEMP BAN (" + Punish.FormatSeconds(seconds) + ")" : action == "ban-perm" ? "PERMANENT BAN" : action == "ban-session" ? "BAN (until restart)" : action.ToUpper();
-            string msg = label + " " + (name ?? "?") + " (GUID " + (guid ?? "?") + ")" + (string.IsNullOrEmpty(reason) ? "" : " reason: " + reason) + (string.IsNullOrEmpty(by) ? "" : " by " + by) + (source != null && source != "manager" ? " [" + source + "]" : "");
+            var lr = guid != null ? GetRecord(guid) : null;
+            string msg = label + " " + (name ?? "?") + " (GUID " + (guid ?? "?") + (lr != null && !string.IsNullOrEmpty(lr.DiscordId) ? ", Discord " + lr.DiscordId : "") + ")" + (string.IsNullOrEmpty(reason) ? "" : " reason: " + reason) + (string.IsNullOrEmpty(by) ? "" : " by " + by) + (source != null && source != "manager" ? " [" + source + "]" : "");
             Events.Add(action == "unban" || action == "unwarn" ? "info" : "warn", "players", msg);
             Log.Write("bans", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + msg);
             try { DiscordBot.OnSanction(s); } catch { }   // linked players: Banned role + DM
@@ -845,33 +844,62 @@ namespace MxbManager
             Server.SendCommand(c.KickCmd.Replace("{name}", on.Name).Replace("{num}", on.Num.ToString()).Replace("{guid}", on.Guid ?? ""), "ban");
         }
 
-        // Whitelist-only mode: players who are not on the whitelist are told why, then removed (backs up the game's own whitelist).
-        public static void EnforceWhitelist(OnlinePlayer p)
+        // Who may stay on the server:
+        //  - whitelist-only mode: on the whitelist (or a whitelisted Discord role)
+        //  - "require Discord link": linked, and still in your Discord server
+        // Players who fail are told why, then removed (same timing as banned players).
+        static bool RequireLinkOn() { var d = Program.Cfg.Discord; return d != null && d.RequireLink && d.Enabled && !string.IsNullOrWhiteSpace(d.BotToken) && DiscordBot.Connected; }
+        static string AccessProblem(OnlinePlayer p)
         {
             var c = Program.Cfg;
-            if (!c.WhitelistOnly || p == null || p.Guid == null) return;
-            Func<bool> inFile = () => Api.ReadList(GameFiles.SafeServerPath(c.WhitelistFile)).Any(e => p.Guid.Equals(e.Guid, StringComparison.OrdinalIgnoreCase));
-            // a whitelisted Discord role counts too (checked again after they link while waiting)
-            Func<bool> listed = () => inFile() || Links.HasWhitelistRole(ServerLog.GetRecord(p.Guid)) == true;
-            if (listed()) { if (Links.RoleWhitelistOn()) ThreadPool.QueueUserWorkItem(delegate { try { Links.SyncRoleWhitelist(); } catch { } }); return; }
+            var rec = ServerLog.GetRecord(p.Guid);
+            if (c.WhitelistOnly)
+            {
+                bool listed = Api.ReadList(GameFiles.SafeServerPath(c.WhitelistFile)).Any(e => p.Guid.Equals(e.Guid, StringComparison.OrdinalIgnoreCase))
+                              || Links.HasWhitelistRole(rec) == true;
+                if (!listed) return "whitelist";
+            }
+            if (RequireLinkOn())
+            {
+                if (rec == null || string.IsNullOrEmpty(rec.DiscordId)) return "link";
+                if (DiscordBot.InGuild(rec.DiscordId) == false) return "link";   // null (Discord unreachable) lets them play
+            }
+            return null;
+        }
+        public static void EnforceWhitelist(OnlinePlayer p) { EnforceAccess(p); }
+        public static void EnforceAccess(OnlinePlayer p)
+        {
+            var c = Program.Cfg;
+            if (p == null || p.Guid == null || (!c.WhitelistOnly && !RequireLinkOn())) return;
+            string why = AccessProblem(p);
+            if (why == null) { if (Links.RoleWhitelistOn()) ThreadPool.QueueUserWorkItem(delegate { try { Links.SyncRoleWhitelist(); } catch { } }); return; }
             lock (enforcing) { if (!enforcing.Add(p.Guid)) return; }
             try
             {
                 int wait = Math.Max(5, Math.Min(120, c.BanNoticeDelaySec)), read = Math.Max(5, Math.Min(120, c.BanNoticeSeconds));
-                Events.Add("warn", "players", p.Name + " (GUID " + p.Guid + ") is not on the whitelist - removing in " + (wait + read) + " s");
-                long start = U.Now(), limit = (wait + read) * 1000L, lastCheck = 0;
+                Events.Add("warn", "players", p.Name + " (GUID " + p.Guid + ") " + (why == "link" ? "hasn't linked a Discord account in your server" : "is not on the whitelist") + " - removing in " + (wait + read) + " s");
+                long start = U.Now(), limit = (wait + read) * 1000L, lastCheck = U.Now();
                 bool told = false;
                 while (U.Now() - start < limit)
                 {
                     Thread.Sleep(500);
-                    if (!ServerLog.OnlineList().Any(x => x.Guid == p.Guid) || !c.WhitelistOnly) return;
-                    if (U.Now() - lastCheck >= 3000) { lastCheck = U.Now(); if (listed()) { if (Links.RoleWhitelistOn()) Links.SyncRoleWhitelist(); return; } }
+                    if (!ServerLog.OnlineList().Any(x => x.Guid == p.Guid)) return;
+                    if (U.Now() - lastCheck >= 3000)
+                    {   // they may finish /link (joining confirmed it) or be whitelisted meanwhile
+                        lastCheck = U.Now();
+                        string now = AccessProblem(p);
+                        if (now == null) { if (Links.RoleWhitelistOn()) Links.SyncRoleWhitelist(); return; }
+                        why = now;
+                    }
                     if (!told && U.Now() - start >= wait * 1000L)
                     {
                         told = true;
-                        var T = (c.Discord ?? new DiscordConfig()).Texts ?? new BotTexts();
-                        string msg = Links.RoleWhitelistOn() && string.IsNullOrEmpty((ServerLog.GetRecord(p.Guid) ?? new PlayerRecord()).DiscordId) ? T.WhitelistLinkChat : T.WhitelistChat;
-                        foreach (var l in Links.Fill(msg, new Dictionary<string, string> { { "name", p.Name } }).Split('|').Select(x => x.Trim()).Where(x => x.Length > 0)) Server.SendCommand(l, "whitelist");
+                        var d = c.Discord ?? new DiscordConfig();
+                        var T = d.Texts ?? new BotTexts();
+                        bool unlinked = string.IsNullOrEmpty((ServerLog.GetRecord(p.Guid) ?? new PlayerRecord()).DiscordId);
+                        string msg = why == "link" ? T.RequireLinkChat : Links.RoleWhitelistOn() && unlinked ? T.WhitelistLinkChat : T.WhitelistChat;
+                        var v = new Dictionary<string, string> { { "name", p.Name }, { "invite", string.IsNullOrWhiteSpace(d.InviteUrl) ? "our Discord" : d.InviteUrl.Trim() } };
+                        foreach (var l in Links.Fill(msg, v).Split('|').Select(x => x.Trim()).Where(x => x.Length > 0)) Server.SendCommand(l, "whitelist");
                     }
                 }
                 var on = ServerLog.OnlineList().FirstOrDefault(x => x.Guid == p.Guid);
@@ -901,6 +929,7 @@ namespace MxbManager
                 if (!inc && has) { if (Api.RemoveFromList(c.BlacklistFile, r.Guid) == "ok") changed = true; }
             }
             if (include || any) GameFiles.EnsureIniKey("connection", "blacklist", c.BlacklistFile);
+            if (Api.RefreshListNames(c.BlacklistFile)) changed = true;
             if (changed && Server.Running) Server.SendCommand(c.BlacklistReloadCmd, "manager");
         }
 
@@ -2198,19 +2227,6 @@ namespace MxbManager
                                 ctype = "text/plain; charset=utf-8";
                             }
                         }
-                        else if (path.StartsWith("/results/"))
-                        {
-                            string name = Uri.UnescapeDataString(path.Substring(9));
-                            string dir = Stats.ResultsDir();
-                            string full = Path.GetFullPath(Path.Combine(dir, name));
-                            if (!full.StartsWith(Path.GetFullPath(dir) + "\\") || !File.Exists(full)) { status = 404; payload = new byte[0]; }
-                            else
-                            {
-                                payload = File.ReadAllBytes(full);
-                                string ext = Path.GetExtension(full).ToLower();
-                                ctype = ext == ".html" || ext == ".htm" ? "text/html; charset=utf-8" : ext == ".xml" ? "text/xml" : ext == ".csv" ? "text/plain; charset=utf-8" : "application/octet-stream";
-                            }
-                        }
                         else
                         {
                             object res = Api.Route(method, path, query, body);
@@ -2275,11 +2291,11 @@ namespace MxbManager
                         return R(Server.SendCommand(S(b, "text"), "console"));
                     }
                 case "/api/logs/kinds": return Log.KindStats();
-                case "/api/stats/summary": return Stats.Summary();
-                case "/api/stats/leaderboards": return Stats.Leaderboards(q.ContainsKey("track") ? q["track"] : null, 20);
-                case "/api/stats/sessions": return Stats.Sessions(100);
-                case "/api/stats/import": Stats.Tick(true); return Stats.Summary();
                 case "/api/discord/status": return DiscordBot.Status();
+                case "/api/discord/tickets/post": return R(DiscordBot.PostTicketPanels());
+                case "/api/discord/lockbanned": return R(DiscordBot.LockBannedRole());
+                case "/api/discord/import": { string sum; string res = DiscordBot.ImportSetupCode(S(b, "code"), out sum); if (res != "ok") return R(res); return new { ok = true, summary = sum, hasToken = !string.IsNullOrWhiteSpace(c.Discord.BotToken) }; }
+                case "/api/discord/member-unban": return R(DiscordBot.UnbanMember(S(b, "id") ?? "", c.DefaultAdmin));
                 case "/api/portmap/status": return PortMap.Status();
                 case "/api/portmap/retry": PortMap.Retry(); return Ok();
                 case "/api/join/resolve":
@@ -2314,7 +2330,6 @@ namespace MxbManager
                         string what = S(b, "what") ?? "";
                         string r;
                         if (what == "events") { Events.Clear(); r = "ok"; }
-                        else if (what == "races") r = Stats.Clear();
                         else r = ServerLog.ClearData(what);
                         if (r == "ok") Events.Add("info", "config", "Cleared stored data: " + what);
                         return R(r);
@@ -2323,7 +2338,7 @@ namespace MxbManager
                     {
                         var banned = ServerLog.BannedPlayers().Select(r => new { guid = r.Guid, name = r.Names.LastOrDefault(), type = r.BanType, reason = r.BanReason, since = r.BannedAt, until = r.BanUntil, by = r.BanBy, expires = Punish.ExpiresText(r.BanType, r.BanUntil), blockedJoins = r.BlockedJoins }).ToList();
                         var warned = ServerLog.HistoryList().Select(r => new { guid = r.Guid, name = r.Names.LastOrDefault(), count = Punish.ActiveWarnings(r) }).Where(x => x.count > 0).ToList();
-                        return new { banned = banned, warned = warned, history = ServerLog.AllSanctions(), warnLimit = c.WarnLimit, warnAction = Punish.ActionLabel(c.WarnAction, c.WarnBanMinutes) };
+                        return new { banned = banned, warned = warned, history = ServerLog.AllSanctions(), warnLimit = c.WarnLimit, warnAction = Punish.ActionLabel(c.WarnAction, c.WarnBanMinutes), discordBans = DiscordBot.DiscordBans(), reports = DiscordBot.ReportList() };
                     }
                 case "/api/player":
                     {
@@ -2337,7 +2352,7 @@ namespace MxbManager
                         bool bl = ReadList(GameFiles.SafeServerPath(c.BlacklistFile)).Any(e => e.Guid == guid.ToUpper());
                         bool wl = ReadList(GameFiles.SafeServerPath(c.WhitelistFile)).Any(e => e.Guid == guid.ToUpper());
                         lock (ServerLog.Sync)
-                            return new { ok = true, record = r, online = on, steamId = steam, blacklisted = bl, whitelisted = wl, activeWarnings = Punish.ActiveWarnings(r), warnLimit = c.WarnLimit, racing = Stats.PlayerStats(r) };
+                            return new { ok = true, record = r, online = on, steamId = steam, blacklisted = bl, whitelisted = wl, activeWarnings = Punish.ActiveWarnings(r), warnLimit = c.WarnLimit };
                     }
                 case "/api/server/start": return R(Server.Start());
                 case "/api/server/stop": return R(Server.Stop("from manager"));
@@ -2388,13 +2403,6 @@ namespace MxbManager
                         return new { exists = File.Exists(p), text = File.Exists(p) ? File.ReadAllText(p) : "", path = p, guids = ReadList(p).Select(e => e.Guid).ToList() };
                     }
                 case "/api/logs": return new { dir = Log.Dir, files = Log.Files() };
-                case "/api/results":
-                    {
-                        string dir = Stats.ResultsDir();
-                        if (!Directory.Exists(dir)) return new object[0];
-                        return Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(f => new FileInfo(f)).OrderByDescending(f => f.LastWriteTimeUtc).Take(300)
-                            .Select(f => new { name = f.FullName.Substring(dir.Length).TrimStart('\\').Replace('\\', '/'), size = f.Length, modified = (long)(f.LastWriteTimeUtc - new DateTime(1970, 1, 1)).TotalMilliseconds }).ToList();
-                    }
                 case "/api/about": return AppInfo.About();
                 case "/api/update/check": return Updates.Check(method == "POST");
                 case "/api/ui/show":   // used by "MXB Manager.exe" when the manager is already running
@@ -2469,6 +2477,14 @@ namespace MxbManager
                 string v = (kv[1] ?? "").Trim();
                 if (v.Length > 0 && !Regex.IsMatch(v, @"^\d{15,22}$")) return new { ok = false, error = kv[0] + ": \"" + v + "\" isn't a Discord ID (right-click → Copy ID with Developer Mode on)." };
             }
+foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[] { "Appeal channel", d.AppealChannelId }, new[] { "Support channel", d.SupportChannelId }, new[] { "Report channel", d.ReportChannelId } })
+            {
+                string v = (kv[1] ?? "").Trim();
+                if (v.Length > 0 && !Regex.IsMatch(v, @"^\d{15,22}$")) return new { ok = false, error = kv[0] + ": \"" + v + "\" isn't a Discord ID (right-click → Copy ID with Developer Mode on)." };
+            }
+            d.InviteUrl = (d.InviteUrl ?? "").Trim();
+            if (d.InviteUrl.Length > 0 && !Regex.IsMatch(d.InviteUrl, @"^(https?://)?(discord\.gg|discord\.com/invite)/[\w-]+$", RegexOptions.IgnoreCase)) return new { ok = false, error = "The Discord invite should look like https://discord.gg/abc123" };
+            if (d.Texts != null && d.Texts.RequireLinkChat == null) d.Texts.RequireLinkChat = new BotTexts().RequireLinkChat;
             d.LinkedRoleId = (d.LinkedRoleId ?? "").Trim(); d.BannedRoleId = (d.BannedRoleId ?? "").Trim(); d.BanNoticeChannelId = (d.BanNoticeChannelId ?? "").Trim();
             if (d.Texts == null) d.Texts = new BotTexts();
             if (d.Card == null) d.Card = new CardLayout();
@@ -2607,8 +2623,27 @@ namespace MxbManager
             if (p == null) return "Bad list file name.";
             var list = ReadList(p);
             if (list.Any(e => e.Guid.Equals(guid, StringComparison.OrdinalIgnoreCase))) return "ok";
-            list.Add(new ListEntry { Guid = guid.ToUpper(), Name = name });
+            list.Add(new ListEntry { Guid = guid.ToUpper(), Name = ListName(guid, name) });
             return WriteList(p, list);
+        }
+
+        // "; Name | Discord 1234 (user)" above each entry, so the file shows who a GUID belongs to
+        static string ListName(string guid, string name)
+        {
+            var r = ServerLog.GetRecord((guid ?? "").ToUpper());
+            string n = (name ?? (r != null ? r.Names.LastOrDefault() : null) ?? "");
+            int bar = n.IndexOf(" | Discord "); if (bar >= 0) n = n.Substring(0, bar);
+            if (r != null && !string.IsNullOrEmpty(r.DiscordId)) n += " | Discord " + r.DiscordId + (string.IsNullOrEmpty(r.DiscordName) ? "" : " (" + r.DiscordName + ")");
+            return n.Length == 0 ? null : n;
+        }
+        /// <summary>Updates the comment names in a list file (adds/removes Discord IDs). True if it changed.</summary>
+        public static bool RefreshListNames(string file)
+        {
+            string p = GameFiles.SafeServerPath(file);
+            if (p == null || !File.Exists(p)) return false;
+            var list = ReadList(p); bool changed = false;
+            foreach (var e in list) { string n = ListName(e.Guid, e.Name); if (n != e.Name) { e.Name = n; changed = true; } }
+            return changed && WriteList(p, list) == "ok";
         }
 
         public static string RemoveFromList(string file, string guid)
@@ -2624,7 +2659,7 @@ namespace MxbManager
     // ------------------------------------------------------------------ main
     public static class Program
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
         public static Config Cfg;
         public static string ManagerDir;
         static string cfgPath;
@@ -2704,7 +2739,6 @@ namespace MxbManager
             Log.Cleanup(Cfg.LogRetentionDays);
 
             ServerLog.Init(ManagerDir);
-            Stats.Init(ManagerDir);
             if (Cfg.Discord == null) Cfg.Discord = new DiscordConfig();
             Events.Add("info", "manager", "MXB Server Manager " + Version + " starting" + (U.IsAdmin() ? " (administrator)" : " (not administrator - firewall features disabled)"));
             if (!File.Exists(Path.Combine(Cfg.ServerDir ?? "", Cfg.ServerExe ?? "")))
@@ -2724,7 +2758,6 @@ namespace MxbManager
             }
 
             Server.TryAttach();
-            try { string m = Stats.EnsureExport(); if (m != null) Events.Add("info", "races", m); } catch (Exception e) { Events.Add("warn", "races", "Couldn't turn on results export: " + e.Message); }
             DiscordBot.Start();
             try { Punish.SyncBlacklist(false); } catch (Exception e) { Events.Add("error", "config", "Blacklist sync failed: " + e.Message); }
             // When this window closes, put bans back in the game's blacklist so banned players stay out while the manager isn't running.
@@ -2754,7 +2787,6 @@ namespace MxbManager
                     try { NetMon.SampleAdapters(); Relay.Sample(NetMon.Rx, NetMon.Tx); ServerLog.SaveHistoryIfDirty(); } catch (Exception e) { LoopError("sampler", e); }
                     if (U.Now() - lastCleanup > 3600000) { lastCleanup = U.Now(); Log.Cleanup(Cfg.LogRetentionDays); }
                     if (U.Now() - lastPunishTick > 5000) { lastPunishTick = U.Now(); try { Punish.Tick(); } catch (Exception e) { LoopError("punishments", e); } }
-                    try { Stats.Tick(false); } catch (Exception e) { LoopError("race-stats", e); }
                     Thread.Sleep(1000);
                 }
             });

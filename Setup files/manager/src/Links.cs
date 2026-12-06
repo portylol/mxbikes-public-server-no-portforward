@@ -142,7 +142,7 @@ namespace MxbManager
                         if (Valid(C.BannedRoleId)) DiscordBot.SetRole(replaced, C.BannedRoleId, false);
                     }
                     if (Valid(C.LinkedRoleId)) DiscordBot.SetRole(discordId, C.LinkedRoleId, true);
-                    if (rec.BanType != null && C.LinkedBans && Valid(C.BannedRoleId)) DiscordBot.SetRole(discordId, C.BannedRoleId, true);
+                    DiscordBot.OnLinked(rec, discordId);   // a Discord ban bans the rider; a rider ban restricts the member
                     DiscordBot.Dm(discordId, null, "🔗 " + Fill(T.LinkedDm, v), 0x5865F2);
                     Punish.SyncBlacklist(false);   // a linked player's ban now also goes in the blacklist
                     SyncRoleWhitelist();           // and a whitelisted role now lets them in

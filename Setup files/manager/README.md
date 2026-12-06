@@ -10,11 +10,15 @@ A free control panel for an **MX Bikes dedicated server** on Windows. It runs ne
   - Warnings count up to a limit, then punish automatically.
   - Banned players who try to rejoin are shown the reason, who banned them and when it expires, then removed (30 seconds after joining by default).
   - **Whitelist-only mode**: only players on your whitelist can stay on the server.
-- **Race stats**: fastest lap per track (with the bike), wins, podiums and every race result, on each player's card. There are also track leaderboards.
 - **Discord bot (optional)**: slash commands to manage players from Discord, plus log channels.
-  - **Account linking**: players connect their Discord account to their game account. Banned linked players are refused at the door and get a Discord DM saying who banned them, why and for how long, plus a Banned role.
+  - **Account linking**: players connect their Discord account to their game account. Banned linked players are refused at the door and get a Discord DM saying who banned them, why and for how long. Their roles are removed and they get a Banned role, so they only see your appeal channel.
+  - **Moderate Discord members**: `/member warn`, `/member ban`… work on Discord users. If they've linked a rider, the rider gets the same punishment (bans go in the game's blacklist).
+  - **Tickets**: private ban appeals, player reports and "someone linked my MX Bikes account" problems, with buttons for staff to unban, punish or remove the link.
+  - **Player reports**: `/reportplayer` (rider, reason, Medal/YouTube clip) goes to your report channel. Staff click No action / Warn / Kick / Temp ban / Ban, and the reporter is DMed the decision.
+  - **Quick setup**: the separate **MXB Server Setup** bot builds a whole Discord server for you and gives a code that fills in every ID here.
+  - **Require Discord**: optionally, only players who are in your Discord with a linked account can play.
   - Lock or turn off each command on its own, change what the bot says, and choose what `/player` shows to normal members.
-- **Webhook logging (optional)**: send different kinds of logs (joins, chat, punishments, races, alerts…) to different channels.
+- **Webhook logging (optional)**: send different kinds of logs (joins, chat, punishments, server, alerts…) to different channels.
 - **Network**: an optional relay port with per-connection traffic, IP blocking, and playit.gg tunnel status.
 - **Logging you control**: turn each log type on or off and clear stored data per type from Settings.
 - **Its own app window** with Discord-style settings. The manager console and the game server window can both run in the background (tray icon).
@@ -70,15 +74,6 @@ On the Dashboard, open **Player join kit**, paste your playit address and save. 
 
 Direct connect can't send a server password, so leave the password empty if players join by playit address.
 
-## Race stats
-
-The manager turns on the game's results export (`[results] export=xml` in `server.ini`) the first time it runs. **Restart the server once** after that. From then on, every finished session (practice, qualifying, race) is imported automatically. You'll see:
-
-- each player's fastest lap per track and the bike they used;
-- races, wins, podiums, best and average finish;
-- full results history;
-- track leaderboards (Results tab).
-
 ## Discord bot (optional)
 
 1. Go to <https://discord.com/developers/applications> → **New Application** → **Bot** → **Reset Token** and copy the token.
@@ -89,7 +84,7 @@ The manager turns on the game's results export (`[results] export=xml` in `serve
    - **Each command**: turn single commands off (they disappear from Discord's `/` menu) or lock one to specific role IDs.
 5. Add **log channels** (bot posts there) and/or **webhooks** (no bot needed). Tick which kinds of logs go to each one.
 
-Commands include `/status`, `/players`, `/player`, `/leaderboard`, `/results`, `/warn`, `/unwarn`, `/kick`, `/tempban`, `/ban`, `/unban`, `/punishments`, `/say`, `/restart` and `/console`. Every command is logged with the Discord user who ran it.
+Commands include `/status`, `/players`, `/player`, `/link`, `/reportplayer`, `/warn`, `/unwarn`, `/kick`, `/tempban`, `/ban`, `/unban`, `/punishments`, `/say`, `/restart` and `/console`. Every command is logged with the Discord user who ran it.
 
 ### Linking Discord accounts
 
@@ -112,6 +107,40 @@ For roles to work the bot needs **Manage Roles**, and its own role must be **abo
 
 Discord commands that take a player (`/kick`, `/warn`, `/ban`…) accept the player's name, race number (e.g. `22`) or GUID.
 
+### Moderating Discord members
+
+`/member warn`, `/member unwarn`, `/member tempban`, `/member ban` and `/member unban` take a Discord user instead of a rider. They follow the same on/off switches and role locks as `/warn`, `/ban` and so on.
+
+- If the member has linked a rider, the rider gets the same punishment. A ban puts their GUID in the game's blacklist.
+- If they haven't linked yet, the ban is remembered: the moment they link a rider, that rider is banned too.
+- Nobody is ever kicked or banned from your Discord server. A banned member has **all their roles removed** (the manager remembers them) and gets the **Banned role**, and the bot DMs them who banned them, why and for how long. Unbanning gives every role back. This also happens when a linked rider is banned in game.
+- Discord-only bans show on the Punishments tab, with an Unban button.
+
+### Quick setup with the MXB Server Setup bot
+
+The **MXB Server Setup** bot (a separate small bot: download it from <https://github.com/portylol/mxb-server-setup-bot/releases>) builds a full Discord server when the server owner runs `/setup` (**it deletes every existing channel and role first**, after a warning): Admin, Moderator, Bots, Whitelisted, Linked and Banned roles; welcome, rules and link-your-account channels; server status; community and voice channels; support, ban appeals and a tickets category; and staff channels for player reports and every log. It then posts a **setup code** in #manager-setup.
+
+Paste the code in the **Discord** tab → **⚡ Quick setup** → **Use this setup code**. The server ID, roles, ticket/appeal/support/report channels and all log channels are filled in, and the ticket buttons are posted once the bot connects.
+
+### Tickets, reports and ban appeals
+
+In **Settings → Tickets & Reports**, paste the ID of a category for ticket channels, your appeal channel, a channel for the support buttons and a staff-only report channel. Save, then click **Post the ticket buttons**.
+
+- **`/reportplayer`**: anyone picks a rider, says what happened and can add a Medal or YouTube clip link. The report appears in the report channel with the rider's history and buttons: **No action**, **Warn**, **Kick**, **Temp ban**, **Ban**. Staff give a reason, the rider is punished, the report is marked as handled, and the reporter gets a DM: *"Thanks for reporting … our staff decided: … Reason: …"* (change it in Settings → Messages). Each member can send 3 reports per 10 minutes. Reports are also listed on the Punishments tab.
+- **Report a player** button (in the support channel): opens a private ticket with the same report card and buttons, so staff can ask the reporter questions first.
+
+- **Appeal my ban** (in the appeal channel): banned members fill in a short form, and a private channel opens for them and your staff. Staff can click **Accept & unban**.
+- **Someone linked my MX Bikes account**: a member names the rider that's really theirs. The ticket shows who it's linked to now, and staff can click **Remove that link** so the real owner can `/link` it.
+- Click **Hide all other channels from the Banned role** so banned members can only see the appeal channel. Run it again after adding new channels.
+
+The bot needs **Manage Channels** and **Manage Roles** for this. Re-invite it from the Discord tab if you added it before this version.
+
+### Require Discord to play
+
+Turn on **Settings → Account Linking → Require a linked Discord account to play** and paste your Discord invite. Players who aren't in your Discord, or haven't linked, are told how to do it in chat and removed after 30 seconds. Once they've used `/link` and joined again, they can play. If the bot is offline, nobody is removed for this.
+
+The blacklist file and the bans log show the Discord ID next to every linked player.
+
 To see every mod action in Discord, add a log channel on the **Discord** tab and tick **punishments** (and **commands** if you also want every command that was run).
 
 **Keep your bot token secret.** It is stored only in `config.json` on your PC, and the web page never shows it after it's saved. If it leaks, reset it in the Discord developer portal.
@@ -128,7 +157,6 @@ Add players to the whitelist from the Players tab or a player's card, then turn 
 |---|---|
 | `config.json` | Your settings (created on first run). Contains your bot token if you set one, so **don't share it**. |
 | `players.json` | Player history, notes, warnings and bans. |
-| `stats.json` | Imported race results. |
 | `logs\` | Daily log files (each type can be turned off in Settings). |
 | `backups\` | Automatic backups of server files the manager changes. |
 

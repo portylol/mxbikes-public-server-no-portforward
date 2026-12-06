@@ -20,7 +20,7 @@ namespace MxbManager
         public string GuildId = "";                  // server the slash commands are registered in
         public List<string> AdminRoleIds = new List<string>();   // full control (ban, unban, restart, console)
         public List<string> ModRoleIds = new List<string>();     // warn, kick, temp ban, say, punishments
-        public bool PublicCommands = true;           // /status /players /player /leaderboard /results for everyone
+        public bool PublicCommands = true;           // /status /players /player for everyone
         public List<string> CommandRoleIds = new List<string>(); // if set: only these roles (plus mods/admins) can use any command
         public List<CommandRule> Commands = new List<CommandRule>();   // per-command on/off and role lock
         public bool ShowPresence = true;             // "Watching 3/20 riders" status on the bot
@@ -30,12 +30,18 @@ namespace MxbManager
         // ---- linking Discord accounts to in-game GUIDs
         public bool LinkEnabled = true;              // /link and !link
         public string LinkedRoleId = "";             // optional role given to linked members
-        public List<string> WhitelistRoleIds = new List<string>();   // whitelist-only mode: linked members with one of these roles may join
+        public List<string> WhitelistRoleIds = new List<string>();
+        public bool StripRolesOnBan = true;          // banned (game or Discord): all roles removed and kept, Banned role given; restored on unban
+        public bool RequireLink = false;             // players must be in the Discord server with a linked account to play
+        public string InviteUrl = "";                // shown to players who need to join the Discord
+        public string TicketCategoryId = "";         // ticket channels are created in this category
+        public string AppealChannelId = "";          // the one channel banned members can see; has the "Appeal" button
+        public string SupportChannelId = "";         // has the "Someone linked my account" and "Report a player" buttons
+        public string ReportChannelId = "";          // /reportplayer reports go here (staff only), with action buttons
         public string BannedRoleId = "";             // role given to linked members while they're banned
         public bool LinkedBans = true;               // linked players: refused at the door + Discord role/DM instead of the in-game notice
         public bool DmPunishments = true;            // DM linked players about warnings, kicks, bans and unbans
         public string BanNoticeChannelId = "";       // if a DM can't be delivered, mention them here instead (optional)
-        public bool InGameCommands = true;           // linked staff can type !warn/!kick/... in game chat
         public BotTexts Texts = new BotTexts();
         public CardLayout Card = new CardLayout();
     }
@@ -54,6 +60,9 @@ namespace MxbManager
         public string LinkedChat = "{name} is now linked to Discord user {discord}. Not you? Tell a staff member.";
         public string LinkedDm = "🔗 Your Discord account is now linked to **{name}** on **{server}**.";
         public string WhitelistChat = "{name}, this server is whitelist only. You'll be removed in a few seconds.";
+        public string RequireLinkChat = "{name}, to play here you need to be in our Discord with your account linked. Join {invite} and type /link {name}, then join again.";
+        public string ReportDmTitle = "📣 Your report was reviewed";
+        public string ReportDm = "Thanks for reporting **{rider}** on **{server}**. Our staff took a look and decided: **{outcome}**.\n**Reason:** {reason}";
         public string WhitelistLinkChat = "{name}, this server is whitelist only. Have the whitelisted role in our Discord? Type /link {name} there, then join again.";
     }
 
@@ -70,14 +79,13 @@ namespace MxbManager
         public List<string> Categories = new List<string>();
     }
 
-    public static class DiscordBot
+    public static partial class DiscordBot
     {
         public static readonly string[][] Categories = {
             new[] { "joins", "Players joining and leaving, new players, name changes" },
             new[] { "chat", "In-game chat" },
             new[] { "punishments", "Warnings, kicks, bans, unbans, blocked rejoins" },
             new[] { "server", "Server start, stop, restart, crashes, session changes" },
-            new[] { "races", "Race results and lap times" },
             new[] { "alerts", "Errors, alerts, floods, keyword alerts" },
             new[] { "commands", "Commands run from the manager, console or Discord" },
             new[] { "config", "Settings changes" },
@@ -89,7 +97,7 @@ namespace MxbManager
         // ------------------------------------------------------------ state
         static CancellationTokenSource cts;
         static volatile bool connected;
-        static string botName, appId, lastError, guildName;
+        static string botName, appId, lastError, guildName, botUserId;
         static long connectedAt, commandsAt;
         static int commandsCount;
         static bool hooked;
@@ -104,7 +112,7 @@ namespace MxbManager
                 enabled = C.Enabled, hasToken = !string.IsNullOrEmpty(C.BotToken), connected = connected, bot = botName, appId = appId,
                 guild = guildName, error = lastError, since = connectedAt, commands = commandsCount, commandsAt = commandsAt,
                 lastHeard = lastRecvAt, lastHeartbeatAck = lastAckAt, lastCommand = lastInteractionAt,
-                invite = appId == null ? null : "https://discord.com/oauth2/authorize?client_id=" + appId + "&scope=bot%20applications.commands&permissions=" + (1024 + 2048 + 16384 + 32768 + 268435456),
+                invite = appId == null ? null : "https://discord.com/oauth2/authorize?client_id=" + appId + "&scope=bot%20applications.commands&permissions=" + (16 + 1024 + 2048 + 16384 + 32768 + 65536 + 268435456),
                 categories = Categories.Select(c => new { id = c[0], about = c[1] }).ToList(),
                 commandList = CommandInfo(),
                 linked = ServerLog.HistoryList().Count(r => !string.IsNullOrEmpty(r.DiscordId))
@@ -118,9 +126,9 @@ namespace MxbManager
             {
                 hooked = true;
                 Links.StartRoleWhitelist();
+                StartModTimer();
                 Events.Added += OnEvent;
                 ServerLog.LineAdded += OnConsoleLine;
-                Stats.Imported += OnResults;
                 sender = new Thread(SendLoop) { IsBackground = true, Name = "discord-send" }; sender.Start();
             }
             if (C.Enabled && !string.IsNullOrWhiteSpace(C.BotToken))
@@ -166,9 +174,8 @@ namespace MxbManager
             if (e.Cat == "discord") return null;   // never echo our own messages
             if (e.Level == "error" || e.Level == "alert" || e.Cat == "flood" || e.Cat == "keyword") return "alerts";
             if (e.Cat == "players")
-                return Regex.IsMatch(e.Msg, @"^(WARN|UNWARN|KICK|TEMP BAN|PERMANENT BAN|BAN|UNBAN|GAME|CHEAT)\b") || e.Msg.Contains("tried to join") ? "punishments" : "joins";
+                return Regex.IsMatch(e.Msg, @"^(WARN|UNWARN|KICK|TEMP BAN|PERMANENT BAN|BAN|UNBAN|GAME|CHEAT|DISCORD|TICKET|REPORT|LINK|UNLINK)\b") || e.Msg.Contains("tried to join") ? "punishments" : "joins";
             if (e.Cat == "server" || e.Cat == "manager") return "server";
-            if (e.Cat == "races") return "races";
             if (e.Cat == "command") return "commands";
             if (e.Cat == "config") return "config";
             if (e.Cat == "game") return "punishments";
@@ -187,7 +194,6 @@ namespace MxbManager
                     return "🔨";
                 case "joins": return "👤";
                 case "server": return "🖥️";
-                case "races": return "🏁";
                 case "alerts": return "🚨";
                 case "commands": return "⌨️";
                 case "config": return "⚙️";
@@ -198,7 +204,7 @@ namespace MxbManager
         static void OnEvent(Ev e)
         {
             string cat = CategoryOf(e);
-            if (cat == null || cat == "races") return;   // race results are posted as a table by OnResults
+            if (cat == null) return;
             Route(cat, Icon(cat, e.Msg) + " " + Esc(e.Msg));
         }
 
@@ -211,19 +217,6 @@ namespace MxbManager
             if (m.Success) { Route("joins", "➡️ **" + Esc(m.Groups[2].Value) + "** joined (#" + m.Groups[1].Value + " · `" + m.Groups[3].Value + "`)"); return; }
             if (cat == "leave") { Route("joins", "⬅️ " + Esc(clean)); return; }
             if (cat == "session" && !clean.StartsWith("====")) Route("server", "🏁 " + Esc(clean));
-        }
-
-        static void OnResults(string track, string session, List<RaceEntry> list)
-        {
-            var sb = new StringBuilder();
-            foreach (var e in list.Take(15))
-                sb.Append(e.Pos > 0 ? e.Pos + ". " : "- ").Append("**").Append(Esc(e.Name)).Append("**")
-                  .Append(string.IsNullOrEmpty(e.Bike) ? "" : " · " + Esc(e.Bike))
-                  .Append(e.BestLapMs > 0 ? " · best " + Stats.FmtTime(e.BestLapMs) : "")
-                  .Append(Stats.IsRace(session) && e.TotalMs > 0 ? " · " + Stats.FmtTime(e.TotalMs) : "").Append('\n');
-            if (list.Count > 15) sb.Append("…and ").Append(list.Count - 15).Append(" more");
-            var embed = new Dictionary<string, object> { { "title", "🏁 " + session + " - " + track }, { "description", sb.ToString() }, { "color", 0xF5A623 } };
-            RouteEmbed("races", embed);
         }
 
         public static string Esc(string s)
@@ -326,6 +319,13 @@ namespace MxbManager
         static string lastHttpError;
         static Dictionary<string, object> Http(string method, string url, object body, bool bot)
         {
+            var o = HttpAny(method, url, body, bot);
+            if (o == null) return null;
+            return o as Dictionary<string, object> ?? new Dictionary<string, object>();
+        }
+        /// <summary>Like Http, but returns arrays too (object[]). Null on failure.</summary>
+        static object HttpAny(string method, string url, object body, bool bot, string auditReason = null)
+        {
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 try
@@ -333,6 +333,7 @@ namespace MxbManager
                     var req = (HttpWebRequest)WebRequest.Create(url);
                     req.Method = method; req.Timeout = 15000; req.UserAgent = "DiscordBot (https://github.com, " + Program.Version + ") MXB-Server-Manager";
                     if (bot) req.Headers["Authorization"] = "Bot " + C.BotToken;
+                    if (auditReason != null) req.Headers["X-Audit-Log-Reason"] = Uri.EscapeDataString(auditReason.Length > 400 ? auditReason.Substring(0, 400) : auditReason);
                     if (body != null)
                     {
                         var bytes = Encoding.UTF8.GetBytes(U.ToJson(body));
@@ -343,7 +344,7 @@ namespace MxbManager
                     using (var rd = new StreamReader(resp.GetResponseStream()))
                     {
                         string t = rd.ReadToEnd();
-                        return t.Length > 0 && t[0] == '{' ? (Dictionary<string, object>)U.Json().DeserializeObject(t) : new Dictionary<string, object>();
+                        return t.Length > 0 && (t[0] == '{' || t[0] == '[') ? U.Json().DeserializeObject(t) : new Dictionary<string, object>();
                     }
                 }
                 catch (WebException we)
@@ -499,7 +500,7 @@ namespace MxbManager
             if (t == "READY")
             {
                 var user = (Dictionary<string, object>)d["user"];
-                botName = (string)user["username"];
+                botName = (string)user["username"]; botUserId = (string)user["id"];
                 appId = (string)((Dictionary<string, object>)d["application"])["id"];
                 connected = true; connectedAt = U.Now(); lastError = null;
                 var rc = readyCallback; if (rc != null) rc();
@@ -543,9 +544,7 @@ namespace MxbManager
             {
                 Cmd("status", "Server status: players, track, session"),
                 Cmd("players", "Who is online right now"),
-                Cmd("player", "A player's card: playtime, races, wins, best laps", Opt("name", "Player name or GUID", S, true, true)),
-                Cmd("leaderboard", "Fastest laps", Opt("track", "Track (leave empty for every track)", S, false, true)),
-                Cmd("results", "Results of the last session"),
+                Cmd("player", "A player's card: play time, Discord link, warnings", Opt("name", "Player name or GUID", S, true, true)),
                 Cmd("warn", "Warn a player", Opt("player", "Player number, name or GUID", S, true, true), Opt("reason", "Why", S, true)),
                 Cmd("unwarn", "Clear a player's warnings", Opt("player", "Player name or GUID", S, true, true)),
                 Cmd("kick", "Kick an online player", Opt("player", "Player number or name", S, true, true), Opt("reason", "Why", S, true)),
@@ -559,6 +558,8 @@ namespace MxbManager
                 Cmd("console", "Run a server console command", Opt("command", "e.g. !restart", S, true)),
                 Cmd("link", "Link your Discord account to your MX Bikes rider (then join the server to confirm)", Opt("player", "Your in-game name, race number or GUID", S, true, true)),
                 Cmd("unlink", "Unlink your Discord account from your rider", Opt("player", "Staff: unlink this player instead", S, false, true)),
+                Cmd("reportplayer", "Report a player to staff", Opt("player", "Their in-game name, race number or GUID", S, true, true), Opt("reason", "What did they do?", S, true), Opt("clip", "Medal, YouTube or other clip link (optional)", S, false)),
+                MemberCmdDef(),
             };
             cmds = cmds.Where(x => { var rule = Rule((string)((Dictionary<string, object>)x)["name"]); return rule == null || rule.Enabled; }).ToArray();
             if (!C.LinkEnabled) cmds = cmds.Where(x => { var n = (string)((Dictionary<string, object>)x)["name"]; return n != "link" && n != "unlink"; }).ToArray();
@@ -571,14 +572,14 @@ namespace MxbManager
 
         public enum Level { Public, Mod, Admin }
         static readonly Dictionary<string, Level> needs = new Dictionary<string, Level> {
-            { "status", Level.Public }, { "players", Level.Public }, { "player", Level.Public }, { "leaderboard", Level.Public }, { "results", Level.Public },
+            { "status", Level.Public }, { "players", Level.Public }, { "player", Level.Public },
             { "warn", Level.Mod }, { "unwarn", Level.Mod }, { "kick", Level.Mod }, { "tempban", Level.Mod }, { "punishments", Level.Mod }, { "say", Level.Mod },
             { "ban", Level.Admin }, { "unban", Level.Admin }, { "restart", Level.Admin }, { "console", Level.Admin },
-            { "link", Level.Public }, { "unlink", Level.Public },
+            { "link", Level.Public }, { "unlink", Level.Public }, { "reportplayer", Level.Public },
         };
         static readonly string[][] about = {
             new[] { "status", "Server status: players, track, session" }, new[] { "players", "Who is online right now" }, new[] { "player", "A player's card" },
-            new[] { "leaderboard", "Fastest laps" }, new[] { "results", "Results of the last session" }, new[] { "link", "Link Discord to an in-game rider" }, new[] { "unlink", "Remove that link" },
+            new[] { "link", "Link Discord to an in-game rider" }, new[] { "unlink", "Remove that link" }, new[] { "reportplayer", "Report a player to staff" },
             new[] { "warn", "Warn a player" }, new[] { "unwarn", "Clear warnings" }, new[] { "kick", "Kick an online player" }, new[] { "tempban", "Temporary ban" },
             new[] { "punishments", "Recent warnings, kicks and bans" }, new[] { "say", "Chat message to the game" },
             new[] { "ban", "Permanent ban" }, new[] { "unban", "Lift a ban" }, new[] { "restart", "Restart the event or server" }, new[] { "console", "Run a console command" } };
@@ -601,7 +602,7 @@ namespace MxbManager
             if (rule != null && !rule.Enabled) { why = "⛔ /" + name + " is turned off on this server."; return false; }
             if (have == Level.Admin) return true;
             var all = Clean(C.CommandRoleIds);
-            if (all.Count > 0 && have == Level.Public && name != "link" && name != "unlink" && !roles.Any(all.Contains)) { why = "⛔ The bot's commands are locked to " + Mentions(all) + " on this server."; return false; }
+            if (all.Count > 0 && have == Level.Public && name != "link" && name != "unlink" && name != "reportplayer" && !roles.Any(all.Contains)) { why = "⛔ The bot's commands are locked to " + Mentions(all) + " on this server."; return false; }
             var only = rule == null ? new List<string>() : Clean(rule.RoleIds);
             if (only.Count > 0)
             {
@@ -609,7 +610,7 @@ namespace MxbManager
                 why = "⛔ /" + name + " is locked to " + Mentions(only) + "."; return false;
             }
             Level need; if (!needs.TryGetValue(name, out need)) need = Level.Admin;
-            if (need == Level.Public && !C.PublicCommands && name != "link" && name != "unlink") need = Level.Mod;
+            if (need == Level.Public && !C.PublicCommands && name != "link" && name != "unlink" && name != "reportplayer") need = Level.Mod;
             if (have < need) { why = "⛔ You need the " + (need == Level.Admin ? "admin" : "moderator") + " role for /" + name + "."; return false; }
             return true;
         }
@@ -646,24 +647,45 @@ namespace MxbManager
             string id = (string)d["id"], token = (string)d["token"];
             if (d.ContainsKey("guild_id") && (string)d["guild_id"] != C.GuildId.Trim()) return;
             var data = (Dictionary<string, object>)d["data"];
+            var member = d.ContainsKey("member") ? (Dictionary<string, object>)d["member"] : null;
+            if (type == 3) { TicketButton(id, token, (string)data["custom_id"], member, d); return; }
+            if (type == 5) { TicketForm(id, token, (string)data["custom_id"], data, member); return; }
             string name = (string)data["name"];
             var opts = new Dictionary<string, string>();
-            string focused = null;
-            if (data.ContainsKey("options") && data["options"] != null)
-                foreach (Dictionary<string, object> o in (object[])data["options"])
-                {
-                    opts[(string)o["name"]] = Convert.ToString(o["value"]);
-                    if (o.ContainsKey("focused") && (bool)o["focused"]) focused = (string)o["name"];
-                }
-            var member = d.ContainsKey("member") ? (Dictionary<string, object>)d["member"] : null;
+            string focused = null, sub = null;
+            object[] optList = data.ContainsKey("options") && data["options"] != null ? (object[])data["options"] : new object[0];
+            if (optList.Length == 1 && Convert.ToInt32(((Dictionary<string, object>)optList[0])["type"]) == 1)
+            {   // subcommand (/member warn ...)
+                var so = (Dictionary<string, object>)optList[0];
+                sub = (string)so["name"];
+                optList = so.ContainsKey("options") && so["options"] != null ? (object[])so["options"] : new object[0];
+            }
+            foreach (Dictionary<string, object> o in optList)
+            {
+                opts[(string)o["name"]] = Convert.ToString(o["value"]);
+                if (o.ContainsKey("focused") && (bool)o["focused"]) focused = (string)o["name"];
+            }
 
             if (type == 4) { Autocomplete(id, token, name, focused, focused != null && opts.ContainsKey(focused) ? opts[focused] : ""); return; }
             if (type != 2) return;
 
             Level have = LevelOf(member);
-            string why;
+            string why = null;
+            if (name == "member")
+            {   // moderation of Discord users: uses the same permissions as the game commands of the same name
+                if (sub == null || !Allowed(sub, have, MemberRoles(member), out why)) { Reply(id, token, why ?? "Unknown command.", true); return; }
+                string mby = Who(member);
+                Events.Add("info", "command", "discord: /member " + sub + " " + string.Join(" ", opts.Select(kv => kv.Key + ":" + (kv.Key == "user" ? "<@" + kv.Value + ">" : kv.Value))) + " (by " + mby + ")");
+                Http("POST", Api + "/interactions/" + id + "/" + token + "/callback", new Dictionary<string, object> { { "type", 5 } }, false);
+                string mans;
+                try { mans = MemberCommand(sub, opts, ResolvedName(data, opts.ContainsKey("user") ? opts["user"] : null), mby, ActorId(member)); }
+                catch (Exception e) { mans = "❌ " + e.Message; }
+                Http("PATCH", Api + "/webhooks/" + appId + "/" + token + "/messages/@original", new Dictionary<string, object> { { "content", mans }, { "allowed_mentions", new Dictionary<string, object> { { "parse", new string[0] } } } }, false);
+                return;
+            }
             if (!Allowed(name, have, MemberRoles(member), out why)) { Reply(id, token, why, true); return; }
             string by = Who(member);
+            if (name == "reportplayer") { ReportPlayer(id, token, opts, member); return; }
             if (name == "link" || name == "unlink")
             {
                 string uid = null, uname = by;
@@ -705,12 +727,6 @@ namespace MxbManager
         {
             typed = (typed ?? "").Trim();
             List<KeyValuePair<string, string>> choices;
-            if (option == "track")
-            {
-                var tracks = ((IEnumerable<object>)Stats.Leaderboards(null, 1)).Select(x => (string)x.GetType().GetProperty("track").GetValue(x, null));
-                choices = tracks.Where(t => t.IndexOf(typed, StringComparison.OrdinalIgnoreCase) >= 0).Take(25).Select(t => new KeyValuePair<string, string>(t, t)).ToList();
-            }
-            else
             {
                 var online = ServerLog.OnlineList();
                 var list = online.Where(p => typed == "" || p.Name.IndexOf(typed, StringComparison.OrdinalIgnoreCase) >= 0 || p.Num.ToString() == typed)
@@ -777,22 +793,6 @@ namespace MxbManager
                     {
                         rec = Resolve(get("name"), out on, out err); if (rec == null) return err;
                         return PlayerEmbed(rec, on, lvl >= Level.Mod);
-                    }
-                case "leaderboard":
-                    {
-                        var boards = ((IEnumerable<object>)Stats.Leaderboards(get("track"), get("track") == null ? 1 : 10)).ToList();
-                        if (boards.Count == 0) return "No lap times recorded yet" + (get("track") != null ? " for \"" + get("track") + "\"" : "") + ".";
-                        if (get("track") == null)
-                            return Embed("Track records", string.Join("\n", boards.Take(25).Select(b => { var l = (System.Collections.IList)P(b, "laps"); var x = l[0]; return "**" + Esc((string)P(b, "track")) + "** · " + P(x, "time") + " · " + Esc((string)P(x, "name")) + (P(x, "bike") != null ? " (" + Esc((string)P(x, "bike")) + ")" : ""); })), null, 0xF5A623);
-                        var bd = boards[0]; var laps = (System.Collections.IList)P(bd, "laps"); int i = 0;
-                        return Embed("Fastest laps · " + P(bd, "track"), string.Join("\n", laps.Cast<object>().Select(x => (++i) + ". **" + Esc((string)P(x, "name")) + "** · " + P(x, "time") + (P(x, "bike") != null ? " · " + Esc((string)P(x, "bike")) : ""))), null, 0xF5A623);
-                    }
-                case "results":
-                    {
-                        var s = ((IEnumerable<object>)Stats.Sessions(1)).FirstOrDefault();
-                        if (s == null) return "No results recorded yet.";
-                        var ents = (System.Collections.IList)P(s, "entries");
-                        return Embed(P(s, "session") + " · " + P(s, "track"), string.Join("\n", ents.Cast<object>().Take(20).Select(x => P(x, "pos") + ". **" + Esc((string)P(x, "name")) + "**" + (P(x, "bike") != null ? " · " + Esc((string)P(x, "bike")) : "") + " · best " + P(x, "best"))), null, 0xF5A623);
                     }
                 case "warn":
                     rec = Resolve(get("player"), out on, out err); if (rec == null) return err;
@@ -903,7 +903,7 @@ namespace MxbManager
             return false;
         }
 
-        class Access { public Level Level; public List<string> Roles; public long At; }
+        class Access { public Level Level; public List<string> Roles; public long At; public bool Member = true; }
         static readonly Dictionary<string, Access> access = new Dictionary<string, Access>();
         static Dictionary<string, ulong> rolePerms; static string ownerId; static long rolesAt;
 
@@ -924,7 +924,11 @@ namespace MxbManager
                 rolePerms = rp; rolesAt = U.Now();
             }
             var m = Http("GET", Api + "/guilds/" + G + "/members/" + userId, null, true);
-            if (m == null) { if ((lastHttpError ?? "").StartsWith("404")) { level = Level.Public; return true; } return false; }
+            if (m == null)
+            {
+                if ((lastHttpError ?? "").StartsWith("404")) { level = Level.Public; lock (access) access[userId] = new Access { Level = level, Roles = roles, At = U.Now(), Member = false }; return true; }
+                return false;
+            }
             roles = MemberRoles(m);
             ulong perms; rolePerms.TryGetValue(G, out perms);   // @everyone
             foreach (var r in roles) { ulong v; if (rolePerms.TryGetValue(r, out v)) perms |= v; }
@@ -933,6 +937,16 @@ namespace MxbManager
             lock (access) access[userId] = new Access { Level = level, Roles = roles, At = U.Now() };
             return true;
         }
+
+        /// <summary>Is this user in your Discord server? null = couldn't check (bot offline).</summary>
+        public static bool? InGuild(string userId)
+        {
+            if (!Links.Valid(userId) || !connected) return null;
+            Level l; List<string> r;
+            if (!MemberAccess(userId, out l, out r)) return null;
+            lock (access) { Access a; return access.TryGetValue(userId, out a) ? a.Member : (bool?)null; }
+        }
+        static void Forget(string userId) { lock (access) access.Remove(userId); }
 
         /// <summary>Called for every recorded warning / kick / ban / unban: tells linked players on Discord.</summary>
         public static void OnSanction(Sanction s)
@@ -953,12 +967,13 @@ namespace MxbManager
                         { "expires", banType != null ? Punish.ExpiresText(banType, s.Until) : "" }, { "count", Punish.ActiveWarnings(r).ToString() }, { "limit", Program.Cfg.WarnLimit.ToString() }, { "discord", r.DiscordName } };
                     if (banType != null)
                     {
-                        if (C.LinkedBans && Links.Valid(C.BannedRoleId)) SetRole(uid, C.BannedRoleId, true);
-                        if (C.DmPunishments || C.LinkedBans) Dm(uid, Links.Fill(T.BanDmTitle, v), Links.Fill(T.BanDm, v), 0xE74C3C);
+                        if (C.LinkedBans) Restrict(uid, "Banned in game: " + (s.Reason ?? ""));
+                        if (C.DmPunishments || C.LinkedBans) Dm(uid, Links.Fill(T.BanDmTitle, v), Links.Fill(T.BanDm, v) + AppealHint(), 0xE74C3C);
                     }
                     else if (s.Action == "unban")
                     {
-                        if (Links.Valid(C.BannedRoleId)) SetRole(uid, C.BannedRoleId, false);
+                        ClearDiscordBan(uid);     // one unban lifts both
+                        Unrestrict(uid);
                         if (C.DmPunishments || C.LinkedBans) Dm(uid, "✅ Unbanned", Links.Fill(T.UnbanDm, v), 0x2ECC71);
                     }
                     else if (s.Action == "warn" && C.DmPunishments) Dm(uid, "⚠️ Warning", Links.Fill(T.WarnDm, v), 0xF1C40F);
@@ -982,16 +997,11 @@ namespace MxbManager
 
         static object PlayerEmbed(PlayerRecord r, OnlinePlayer on, bool staff)
         {
-            object st = Stats.PlayerStats(r);
-            int bestFinish = (int)P(st, "bestFinish");
             var L = C.Card ?? new CardLayout();
             var f = new List<object>();
             if (Show(L.Status, staff)) f.Add(Field("Status", on != null ? "🟢 Online (#" + on.Num + ", " + Dur((U.Now() - on.Joined) / 1000) + ")" : "Last seen " + Ago(r.LastSeen), true));
             if (Show(L.PlayTime, staff)) f.Add(Field("Play time", Dur(r.TotalSeconds) + " · " + r.Joins + " joins", true));
             if (Show(L.FirstSeen, staff)) f.Add(Field("First seen", DateTimeOffset.FromUnixTimeMilliseconds(r.FirstSeen).ToLocalTime().ToString("MMM d, yyyy"), true));
-            if (Show(L.Racing, staff)) f.Add(Field("Racing", P(st, "races") + " races · " + P(st, "wins") + " wins · " + P(st, "podiums") + " podiums" + (bestFinish > 0 ? " · best finish P" + bestFinish : ""), false));
-            var bl = ((System.Collections.IEnumerable)P(st, "bestLaps")).Cast<object>().Take(8).ToList();
-            if (bl.Count > 0 && Show(L.BestLaps, staff)) f.Add(Field("Best laps", string.Join("\n", bl.Select(x => "**" + Esc((string)P(x, "track")) + "** · " + P(x, "time") + (P(x, "bike") != null ? " · " + Esc((string)P(x, "bike")) : "") + " (#" + P(x, "rank") + ")")), false));
             if (r.Names.Count > 1 && Show(L.Names, staff)) f.Add(Field("Also known as", Esc(string.Join(", ", r.Names.Take(r.Names.Count - 1))), false));
             if (Show(L.Discord, staff)) f.Add(Field("Discord", string.IsNullOrEmpty(r.DiscordId) ? "not linked" : "<@" + r.DiscordId + ">", true));
             if (Show(L.Guid, staff)) f.Add(Field("GUID", "`" + r.Guid + "`", true));
