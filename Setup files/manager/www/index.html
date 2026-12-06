@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MXB Server Manager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#0f1115;--panel:#171a21;--panel2:#1d212a;--line:#2a2f3a;--text:#e6e8ec;--muted:#8b93a3;
+  --accent:#4f8cff;--good:#3ecf8e;--warn:#f0b43c;--bad:#f0556a;--violet:#a98bff;--cyan:#38c6d9;
+  --mono:Consolas,"Cascadia Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.45 "Segoe UI",system-ui,sans-serif}
+a{color:var(--accent)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.2px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:12px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.good{background:var(--good)}.dot.bad{background:var(--bad)}.dot.warn{background:var(--warn)}
+.spacer{flex:1}
+nav{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--panel);overflow-x:auto}
+nav button{background:none;border:none;color:var(--muted);padding:10px 14px;cursor:pointer;font:inherit;border-bottom:2px solid transparent;white-space:nowrap}
+nav button:hover{color:var(--text)}
+nav button.on{color:var(--text);border-bottom-color:var(--accent)}
+nav .badge{background:var(--bad);color:#fff;border-radius:999px;padding:0 6px;font-size:11px;margin-left:4px}
+main{padding:16px;max-width:1700px;margin:0 auto}
+section.tab{display:none}section.tab.on{display:block}
+.grid{display:grid;gap:12px}
+.cards{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h3{margin:0 0 10px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.card h3 .sub{color:var(--muted);font-weight:400}
+.stat .k{color:var(--muted);font-size:12px}
+.stat .v{font-size:20px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.stat .s{color:var(--muted);font-size:12px;margin-top:2px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cols2{grid-template-columns:1fr 1fr}.cols3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:1100px){.cols2,.cols3{grid-template-columns:1fr}}
+button.b,.b{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 12px;cursor:pointer;font:inherit}
+.b:hover{border-color:#3a4150;background:#232834}
+.b.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.b.danger{color:var(--bad);border-color:#5a2a33}.b.danger:hover{background:#2a171c}
+.b.good{color:var(--good);border-color:#21503e}
+.b.sm{padding:2px 8px;font-size:12px}
+.b:disabled{opacity:.45;cursor:default}
+input,select,textarea{background:#11141a;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font:inherit}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+input[type=checkbox]{accent-color:var(--accent)}
+textarea{font-family:var(--mono);font-size:12px;width:100%;resize:vertical}
+label.chk{display:inline-flex;align-items:center;gap:5px;color:var(--muted);cursor:pointer;user-select:none}
+label.chk:has(input:checked){color:var(--text)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;margin-bottom:10px}
+.filters .lbl{color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--muted);font-weight:500;font-size:12px;position:sticky;top:0;background:var(--panel);cursor:pointer;user-select:none;z-index:1}
+th.sorted::after{content:" \25BE"}th.sorted.asc::after{content:" \25B4"}
+tr:hover td{background:#1b1f27}
+td.mono,.mono{font-family:var(--mono);font-size:12px}
+.tblwrap{max-height:62vh;overflow:auto;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.muted{color:var(--muted)}.good{color:var(--good)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.tag{display:inline-block;padding:0 7px;border-radius:5px;font-size:11px;background:var(--panel2);border:1px solid var(--line)}
+.tag.join{color:var(--good)}.tag.leave{color:var(--muted)}.tag.kick,.tag.ban,.tag.cheat,.tag.error,.tag.alert{color:var(--bad)}
+.tag.chat{color:var(--cyan)}.tag.session{color:var(--violet)}.tag.command{color:var(--accent)}.tag.warn{color:var(--warn)}.tag.clients{color:var(--muted)}
+#console{height:60vh;overflow:auto;font-family:var(--mono);font-size:12.5px;background:#0b0d11;border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+#console .ln{display:flex;gap:10px;white-space:pre-wrap;word-break:break-word;padding:1px 0}
+#console .ln .t{color:#5d6574;flex:none}
+#console .ln .c{flex:none;width:64px}
+#console mark,td mark{background:#4f8cff44;color:inherit;border-radius:2px}
+canvas.chart{width:100%;height:170px;display:block}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:4px}
+.legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 16px}
+.field{display:flex;flex-direction:column;gap:4px}
+.field>span{color:var(--muted);font-size:12px}
+.field .hint{font-size:11px;color:#6b7383}
+.field input,.field select{width:100%}
+.unv{color:var(--warn);font-size:10.5px;border:1px solid #5a4a1f;border-radius:4px;padding:0 4px;margin-left:4px}
+.note{background:#1a2333;border:1px solid #2a3b5a;border-radius:9px;padding:10px 12px;color:#c9d6ee;margin-bottom:12px}
+.note.warn{background:#2a2414;border-color:#5a4a1f;color:#f3dfae}
+.note.bad{background:#2a161a;border-color:#5a2a33;color:#f4c4cc}
+#toast{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50}
+#toast div{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--accent);padding:9px 13px;border-radius:8px;max-width:420px;box-shadow:0 6px 20px #0008}
+#toast div.err{border-left-color:var(--bad)}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:12.5px}
+.kv div:nth-child(odd){color:var(--muted)}
+.trackpick{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px}
+.trackpick div{padding:5px 9px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.trackpick div:hover{background:#232834}
+.trackpick div.sel{background:#1f3156}
+h2{font-size:14px;margin:18px 0 8px;font-weight:600}
+.small{font-size:12px}
+a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted);cursor:pointer}a.plink:hover{color:var(--accent);border-bottom-color:var(--accent)}
+#pcard textarea{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit}
+</style>
+</head>
+<body>
+<header>
+  <h1>MXB Server Manager</h1>
+  <span class="pill" id="hServer"><span class="dot"></span><span>Server</span></span>
+  <span class="pill" id="hRelay"><span class="dot"></span><span>Relay</span></span>
+  <span class="pill" id="hPlayit"><span class="dot"></span><span>playit</span></span>
+  <span class="pill" id="hPlayers">0 players</span>
+  <span class="pill mono" id="hNet">–</span>
+  <span class="spacer"></span>
+  <span class="pill" id="hAdmin"></span>
+  <button class="b good" id="btnStart">Start</button>
+  <button class="b" id="btnRestart">Restart</button>
+  <button class="b danger" id="btnStop">Stop</button>
+</header>
+<nav id="nav"></nav>
+<main>
+
+<!-- DASHBOARD -->
+<section class="tab" id="t-dash">
+  <div class="grid cards" id="dashCards"></div>
+  <div class="card" id="pmCard" style="margin-top:12px"><h3>How players reach your server <span class="sub" id="pmWhen"></span></h3>
+    <div id="pmBody" class="small">Checking your router…</div>
+    <div class="row" style="margin-top:8px"><button class="b sm" id="pmRetry">Try again</button></div></div>
+  <div class="card" id="joinCard" style="margin-top:12px"><h3>Player join kit <span class="sub">what to send your players</span></h3>
+    <div class="small muted" style="margin-bottom:8px">MX Bikes has no "join by address" button. To join with your playit address, players start the game with <span class="mono">-directconnect</span>. The join file does that for them in one double-click. Players who click your server in the in-game list don't need it.</div>
+    <div class="row">
+      <label class="field" style="min-width:200px"><span>Server name (for players)</span><input id="jName" placeholder="My MX Bikes server"></label>
+      <label class="field" style="flex:1;min-width:260px"><span>Your playit address (from playit.gg)</span><input id="jAddr" class="mono" placeholder="name.gl.at.ply.gg:12345"></label>
+    </div>
+    <label class="field"><span>Extra info for players (optional: mod/track download links, Discord invite…)</span><textarea id="jNote" rows="2" style="width:100%;box-sizing:border-box"></textarea></label>
+    <div class="row" style="margin-top:6px"><button class="b sm primary" id="jSave">Save</button><button class="b sm" id="jBat">Download join file for players</button><button class="b sm" id="jCopy">Copy message for players</button><span class="small muted" id="jInfo"></span></div>
+    <pre id="jMsg" class="small" style="white-space:pre-wrap;margin-top:8px;max-height:240px;overflow:auto"></pre></div>
+  <div class="grid cols2" style="margin-top:12px">
+    <div class="card"><h3>Game traffic (relay) <span class="sub" id="lblRelayNow"></span></h3><canvas class="chart" id="chRelay"></canvas>
+      <div class="legend"><span><i style="background:var(--accent)"></i>Players → server</span><span><i style="background:var(--good)"></i>Server → players</span></div></div>
+    <div class="card"><h3>Whole PC network <span class="sub" id="lblNetNow"></span></h3><canvas class="chart" id="chNet"></canvas>
+      <div class="legend"><span><i style="background:var(--violet)"></i>Download</span><span><i style="background:var(--warn)"></i>Upload</span></div></div>
+    <div class="card"><h3>Connections &amp; players</h3><canvas class="chart" id="chFlows"></canvas>
+      <div class="legend"><span><i style="background:var(--cyan)"></i>Relay connections</span></div></div>
+    <div class="card"><h3>Server CPU %</h3><canvas class="chart" id="chCpu"></canvas>
+      <div class="legend"><span><i style="background:var(--bad)"></i>mxbikes.exe</span></div></div>
+  </div>
+  <div class="grid cols2" style="margin-top:12px">
+    <div class="card"><h3>Online now</h3><div id="dashPlayers" class="small"></div></div>
+    <div class="card"><h3>Recent events</h3><div id="dashEvents" class="small" style="max-height:260px;overflow:auto"></div></div>
+  </div>
+</section>
+
+<!-- CONSOLE -->
+<section class="tab" id="t-console">
+  <div class="filters">
+    <input id="cfText" placeholder="Filter text…" style="width:260px">
+    <label class="chk"><input type="checkbox" id="cfRegex">Regex</label>
+    <label class="chk"><input type="checkbox" id="cfCase">Match case</label>
+    <label class="chk"><input type="checkbox" id="cfInvert">Hide matches</label>
+    <span class="lbl">Show:</span><span id="cfCats" class="row"></span>
+    <select id="cfTime"><option value="0">All time</option><option value="5">Last 5 min</option><option value="15">Last 15 min</option><option value="60">Last hour</option><option value="360">Last 6 h</option></select>
+    <label class="chk"><input type="checkbox" id="cfFollow" checked>Auto-scroll</label>
+    <span class="spacer"></span><span class="muted" id="cfCount"></span>
+    <button class="b sm" id="cfExport">Export shown</button><button class="b sm" id="cfClear">Clear filters</button>
+  </div>
+  <div id="console"></div>
+  <div class="row" style="margin-top:10px">
+    <input id="cmdInput" placeholder="Chat message, or a command: !warn <# or name> <reason> · !unwarn · !tempban <player> <2h|7d> <reason> · !permban · !kick · !restart" style="flex:1">
+    <button class="b primary" id="cmdSend">Send</button>
+  </div>
+  <div class="row" style="margin-top:8px" id="quickCmds"></div>
+  <p class="muted small">Text without a ! is sent as a server chat message. The console window of mxbikes.exe is read and typed into directly, so everything here matches what you'd see on the server itself. Daily log files are saved in <span class="mono">manager\logs</span>.</p>
+</section>
+
+<!-- PLAYERS -->
+<section class="tab" id="t-players">
+  <div class="card"><h3>Online now <span class="sub" id="plOnlineCount"></span></h3>
+    <div class="filters" style="margin-bottom:8px"><input id="pfOnline" placeholder="Filter name / GUID / number…" style="width:260px">
+      <label class="chk"><input type="checkbox" id="pfHideSpec">Hide spectators</label>
+      <span class="spacer"></span>
+      <input id="msgAll" placeholder="Message everyone…" style="width:280px"><button class="b" id="msgAllBtn">Send</button></div>
+    <div class="tblwrap" style="max-height:40vh"><table id="tblOnline"></table></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3>Player history <span class="sub">(everyone who has joined while the manager was running)</span></h3>
+    <div class="filters">
+      <input id="pfHist" placeholder="Filter name / GUID / note…" style="width:260px">
+      <select id="pfSeen"><option value="0">Seen any time</option><option value="1">Seen in last hour</option><option value="24">Seen in last 24 h</option><option value="168">Seen in last 7 days</option></select>
+      <label class="chk"><input type="checkbox" id="pfBanned">Banned only</label>
+      <label class="chk"><input type="checkbox" id="pfWl">Whitelisted only</label>
+      <label class="chk"><input type="checkbox" id="pfMulti">Multiple names only</label>
+      <span class="lbl">Min joins</span><input id="pfJoins" type="number" min="0" value="0" style="width:70px">
+    </div>
+    <div class="tblwrap"><table id="tblHist"></table></div>
+  </div>
+</section>
+
+<!-- TRAFFIC -->
+<section class="tab" id="t-traffic">
+  <div id="relayNote"></div>
+  <div class="grid cards" id="relayCards"></div>
+  <div class="card" style="margin-top:12px"><h3>Live connections through the relay</h3>
+    <div class="filters">
+      <input id="ffText" placeholder="Filter IP / port / player…" style="width:240px">
+      <span class="lbl">Min rate</span><select id="ffMin"><option value="0">any</option><option value="8000">1 KB/s</option><option value="80000">10 KB/s</option><option value="800000">100 KB/s</option></select>
+      <span class="lbl">Min packets/s</span><input id="ffPps" type="number" min="0" value="0" style="width:70px">
+      <label class="chk"><input type="checkbox" id="ffTunnel">Via playit only</label>
+      <label class="chk"><input type="checkbox" id="ffDirect">Direct only</label>
+      <label class="chk"><input type="checkbox" id="ffNoPlayer">No matched player</label>
+      <label class="chk"><input type="checkbox" id="ffClosed">Show recently closed</label>
+      <span class="spacer"></span><button class="b danger sm" id="dropAll">Drop all connections</button>
+    </div>
+    <div class="tblwrap"><table id="tblFlows"></table></div>
+  </div>
+  <div class="grid cols2" style="margin-top:12px">
+    <div class="card"><h3>Relay protection</h3>
+      <div class="formgrid" id="relayForm"></div>
+      <div class="row" style="margin-top:10px"><button class="b primary" id="relaySave">Save protection settings</button></div>
+    </div>
+    <div class="card"><h3>Relay IP rules</h3>
+      <p class="muted small">IP addresses or CIDR ranges, one per line (e.g. <span class="mono">203.0.113.7</span> or <span class="mono">198.51.100.0/24</span>). These only apply to connections that reach the relay directly, not through playit. Everything from playit arrives as 127.0.0.1, so blocking that would lock out every player.</p>
+      <div class="grid cols2"><div><span class="muted small">Blocked</span><textarea id="relayBlocked" rows="8"></textarea></div>
+      <div><span class="muted small">Allowed (used when "allow list only" is on)</span><textarea id="relayAllowed" rows="8"></textarea></div></div>
+      <div class="row" style="margin-top:8px"><button class="b primary" id="relayRulesSave">Save IP rules</button></div>
+      <h2>Temporarily blocked connections</h2><div id="blockedEps" class="small"></div>
+    </div>
+  </div>
+</section>
+
+<!-- SYSTEM NETWORK -->
+<section class="tab" id="t-net">
+  <div class="card"><h3>Network adapters</h3><div class="tblwrap" style="max-height:30vh"><table id="tblAdapters"></table></div></div>
+  <div class="card" style="margin-top:12px"><h3>All connections on this PC <span class="sub" id="connCount"></span></h3>
+    <div class="filters">
+      <input id="nfText" placeholder="Filter IP / port / process…" style="width:240px">
+      <select id="nfProto"><option value="">All protocols</option><option>TCP</option><option>UDP</option></select>
+      <select id="nfState"><option value="">All states</option><option>ESTABLISHED</option><option>LISTEN</option><option>TIME_WAIT</option><option>CLOSE_WAIT</option><option>SYN_SENT</option></select>
+      <select id="nfProc"><option value="">All processes</option></select>
+      <label class="chk"><input type="checkbox" id="nfGame">Game + playit + manager only</label>
+      <label class="chk"><input type="checkbox" id="nfNoLoop">Hide loopback</label>
+      <label class="chk"><input type="checkbox" id="nfRemote">Has remote address</label>
+      <label class="chk"><input type="checkbox" id="nfPause">Pause</label>
+    </div>
+    <div class="tblwrap"><table id="tblConns"></table></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3>Connections by process</h3><div class="tblwrap" style="max-height:30vh"><table id="tblByProc"></table></div></div>
+</section>
+
+<!-- BANS & FIREWALL -->
+<section class="tab" id="t-fw">
+  <div id="fwAdminNote"></div>
+  <div class="note">There are three ways to block someone, and each does something different:
+    <br>• <b>Game ban (GUID)</b> on the Players tab. This is the reliable one for playit players, because it blocks the player's account no matter what IP they use.
+    <br>• <b>Relay block</b> on the Traffic tab. Drops one connection instantly. Behind playit every player shows up as 127.0.0.1 with a different port, so you block a single connection, not an IP.
+    <br>• <b>Windows Firewall</b> on this tab. Blocks real IP addresses on the whole PC. Useful for direct (non-playit) traffic or anything abusing your machine. It can't see playit players' real IPs.</div>
+  <div class="card"><h3>Windows Firewall blocks (created by this manager)</h3>
+    <div class="row"><input id="fwIp" placeholder="IP or CIDR, e.g. 203.0.113.7" style="width:240px"><input id="fwNote" placeholder="Note (optional)" style="width:260px"><button class="b danger" id="fwAdd">Block in firewall</button>
+    <span class="spacer"></span><button class="b sm" id="fwVerify">Check rules in Windows</button></div>
+    <div class="filters" style="margin-top:10px"><input id="fwFilter" placeholder="Filter…" style="width:220px"></div>
+    <div class="tblwrap" style="max-height:40vh"><table id="tblFw"></table></div>
+    <pre id="fwVerifyOut" class="mono small muted" style="white-space:pre-wrap"></pre>
+  </div>
+</section>
+
+<!-- GAME CONFIG -->
+<section class="tab" id="t-config">
+  <div class="note warn">Changes to server.ini take effect when the server restarts. Every save makes a backup in <span class="mono">manager\backups</span>. Fields marked <span class="unv">unverified</span> come from the game's own setting names but haven't been confirmed to work. Check the server console after a restart.</div>
+  <div class="row" style="margin-bottom:10px"><button class="b primary" id="iniSave">Save server.ini</button><button class="b" id="iniSaveRestart">Save &amp; restart server</button><button class="b" id="iniReload">Reload from disk</button><span class="muted small" id="iniPath"></span></div>
+  <div id="iniForm"></div>
+  <div class="card" style="margin-top:12px"><h3>Raw server.ini <span class="sub">(the form and this editor are kept in sync)</span></h3><textarea id="iniRaw" rows="18" spellcheck="false"></textarea></div>
+  <div class="grid cols2" style="margin-top:12px">
+    <div class="card"><h3>Whitelist <span class="sub" id="wlPath"></span></h3><p class="muted small">Game format: a <span class="mono">[entryN]</span> block with <span class="mono">guid=...</span> per player (the Ban and Whitelist buttons write this for you). Saving reloads it on the server if it's running.</p><textarea id="wlText" rows="10" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button class="b primary" id="wlSave">Save whitelist</button></div></div>
+    <div class="card"><h3>Blacklist (bans) <span class="sub" id="blPath"></span></h3><p class="muted small">Game format: a <span class="mono">[entryN]</span> block with <span class="mono">guid=...</span> per player (the Ban and Whitelist buttons write this for you). Saving reloads it on the server if it's running.</p><textarea id="blText" rows="10" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button class="b primary" id="blSave">Save blacklist</button></div></div>
+  </div>
+</section>
+
+<!-- PLAYIT -->
+<section class="tab" id="t-playit">
+  <div class="grid cols2"><div class="card"><h3>playit.gg agent</h3><div id="playitInfo" class="kv"></div></div>
+  <div class="card"><h3>About playit and player IPs</h3><p class="small muted">playit forwards each player's UDP traffic to this PC from the local playit agent, so the game and this manager see every player as <span class="mono">127.0.0.1</span> on a different port. playit doesn't pass on the player's real IP for UDP tunnels. That's why bans here go by game GUID. To manage the tunnel itself (address, region, enabling or disabling it), use the playit.gg dashboard.</p></div></div>
+  <div class="card" style="margin-top:12px"><h3>playit log</h3>
+    <div class="filters"><input id="pyText" placeholder="Filter…" style="width:240px">
+      <label class="chk"><input type="checkbox" id="pyErr" checked>ERROR</label><label class="chk"><input type="checkbox" id="pyWarn" checked>WARN</label><label class="chk"><input type="checkbox" id="pyInfo" checked>INFO</label>
+      <label class="chk"><input type="checkbox" id="pyNoClock">Hide clock-offset spam</label>
+      <button class="b sm" id="pyRefresh">Refresh</button></div>
+    <div id="pyLog" class="mono small" style="max-height:55vh;overflow:auto;white-space:pre-wrap;background:#0b0d11;border:1px solid var(--line);border-radius:9px;padding:8px"></div>
+  </div>
+</section>
+
+<!-- PUNISHMENTS -->
+<section class="tab" id="t-punish">
+  <div class="grid cards" id="punCards"></div>
+  <div class="grid cols2" style="margin-top:12px">
+    <div class="card"><h3>Active bans</h3><div class="tblwrap" style="max-height:34vh"><table id="tblActiveBans"></table></div></div>
+    <div class="card"><h3>Active warnings <span class="sub" id="warnRule"></span></h3><div class="tblwrap" style="max-height:34vh"><table id="tblWarned"></table></div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3>Punishment history</h3>
+    <div class="filters">
+      <input id="ufText" placeholder="Filter player / GUID / reason…" style="width:250px">
+      <span class="lbl">Type:</span><span id="ufTypes" class="row"></span>
+      <select id="ufSource"><option value="">Any source</option><option value="manager">Manager (you)</option><option value="auto">Automatic</option><option value="in-game admin">In-game admin</option><option value="game">Game (polls, ping, anti-cheat)</option></select>
+      <select id="ufTime"><option value="0">All time</option><option value="1">Last hour</option><option value="24">Last 24 h</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option></select>
+      <span class="spacer"></span><span class="muted" id="ufCount"></span><button class="b sm" id="ufExport">Export CSV</button>
+    </div>
+    <div class="tblwrap"><table id="tblPun"></table></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3>Warning rules</h3>
+    <p class="muted small">MX Bikes has no warn command, so the manager handles warnings itself. Type <span class="mono">!warn &lt;number or name&gt; &lt;reason&gt;</span> in the Console tab, or use the Warn button on a player. When a player reaches the limit, the punishment below happens automatically. Other console commands: <span class="mono">!unwarn &lt;player&gt;</span>, <span class="mono">!tempban &lt;player&gt; &lt;30m|2h|7d&gt; &lt;reason&gt;</span>, <span class="mono">!permban &lt;player&gt; &lt;reason&gt;</span>.</p>
+    <div class="formgrid" id="warnForm"></div>
+    <div class="row" style="margin-top:10px"><button class="b primary" id="warnSave">Save warning rules</button></div>
+  </div>
+</section>
+
+<!-- EVENTS -->
+<section class="tab" id="t-events">
+  <div class="filters"><input id="efText" placeholder="Filter…" style="width:240px">
+    <span class="lbl">Level:</span><label class="chk"><input type="checkbox" class="efLvl" value="info" checked>info</label><label class="chk"><input type="checkbox" class="efLvl" value="warn" checked>warn</label><label class="chk"><input type="checkbox" class="efLvl" value="error" checked>error</label><label class="chk"><input type="checkbox" class="efLvl" value="alert" checked>alert</label>
+    <select id="efCat"><option value="">All categories</option></select>
+    <span class="spacer"></span><button class="b sm" id="efMarkRead">Mark all read</button></div>
+  <div class="tblwrap"><table id="tblEvents"></table></div>
+  <div class="card" style="margin-top:12px"><h3>Saved log files <span class="sub mono" id="logDir"></span></h3>
+    <p class="muted small">events = everything above · errors = errors and alerts only · network = connections opening and closing with traffic totals, blocks and drops · debug = detailed internals (turn on in Settings) · console = the game server's console · traffic = one row per minute (opens in Excel). Everything is also printed live in the manager's black console window.</p>
+    <div class="filters"><input id="lfText" placeholder="Filter files…" style="width:220px"><select id="lfKind"><option value="">All kinds</option><option>events</option><option>errors</option><option>network</option><option>debug</option><option>console</option><option>traffic</option></select><button class="b sm" id="lfRefresh">Refresh</button></div>
+    <div class="tblwrap" style="max-height:40vh"><table id="tblLogs"></table></div></div>
+</section>
+
+<!-- RESULTS -->
+<section class="tab" id="t-results">
+  <div id="statsNote"></div>
+  <div class="grid cols2">
+    <div class="card"><h3>Track records <span class="sub">fastest lap per track</span></h3>
+      <div class="filters"><input id="lbText" placeholder="Filter track / rider / bike…" style="width:240px"></div>
+      <div class="tblwrap" style="max-height:45vh"><table id="tblRecords"></table></div></div>
+    <div class="card"><h3>Leaderboard <span class="sub" id="lbTrackName"></span></h3>
+      <div class="filters"><select id="lbTrack"></select></div>
+      <div class="tblwrap" style="max-height:45vh"><table id="tblBoard"></table></div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3>Sessions</h3>
+    <div class="filters"><input id="rsText" placeholder="Filter track / session / rider…" style="width:240px"><label class="chk"><input type="checkbox" id="rsRaces">Races only</label><span class="spacer"></span><button class="b sm" id="rsImport">Check for new results now</button></div>
+    <div id="rsList"></div></div>
+  <div class="card" style="margin-top:12px"><h3>Exported files <span class="sub mono" id="rfDir"></span></h3>
+    <div class="filters"><input id="rfText" placeholder="Filter…" style="width:240px"><button class="b sm" id="rfRefresh">Refresh</button></div>
+    <div class="tblwrap" style="max-height:30vh"><table id="tblResults"></table></div></div>
+</section>
+
+<!-- DISCORD -->
+<section class="tab" id="t-discord">
+  <div class="grid cards" id="dcCards"></div>
+  <div class="grid cols2" style="margin-top:12px">
+    <div class="card"><h3>Bot</h3>
+      <div class="formgrid" id="dcForm"></div>
+      <div class="row" style="margin-top:10px"><button class="b primary" id="dcSave">Save and (re)connect</button><button class="b" id="dcRegister">Re-add slash commands</button><a class="b" id="dcInvite" target="_blank" rel="noopener noreferrer" style="display:none">Invite the bot to your server</a></div></div>
+    <div class="card"><h3>Setting it up</h3>
+      <ol class="small" style="margin:0;padding-left:18px;line-height:1.6">
+        <li>Go to <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">discord.com/developers/applications</a> → <b>New Application</b>.</li>
+        <li>Open <b>Bot</b> → <b>Reset Token</b> → copy it into <b>Bot token</b> here. Keep it secret: anyone with it controls your bot.</li>
+        <li>In Discord, turn on <b>Developer Mode</b> (User Settings → Advanced). Right-click your server → <b>Copy Server ID</b> → paste into <b>Server (guild) ID</b>.</li>
+        <li>Right-click your staff roles → <b>Copy Role ID</b> → paste into the admin / moderator role boxes. People with Discord's Administrator permission always count as admins.</li>
+        <li>Turn the bot on and save. Once it says <b>Connected</b>, use <b>Invite the bot</b> to add it to your server (it needs the <i>bot</i> and <i>applications.commands</i> scopes - the link includes both).</li>
+        <li>Optional: add log channels below (right-click a channel → Copy Channel ID), or use webhooks instead (Channel settings → Integrations → Webhooks → New Webhook → Copy URL). Webhooks work without the bot.</li>
+      </ol>
+      <p class="small muted" style="margin-top:8px">Commands: <span class="mono">/status /players /player /leaderboard /results</span> (everyone) · <span class="mono">/warn /unwarn /kick /tempban /punishments /say</span> (moderators) · <span class="mono">/ban /unban /restart /console</span> (admins). Every command is logged with the Discord name of who ran it.</p></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3>Bot log channels <span class="sub">the bot posts to these channels</span></h3>
+    <div id="dcChannels"></div>
+    <div class="row" style="margin-top:8px"><button class="b sm" id="dcAddChannel">+ Add channel</button><span class="spacer"></span><button class="b sm" id="dcTestChannels">Send test message</button></div></div>
+  <div class="card" style="margin-top:12px"><h3>Webhooks <span class="sub">logging without a bot</span></h3>
+    <div id="dcWebhooks"></div>
+    <div class="row" style="margin-top:8px"><button class="b sm" id="dcAddHook">+ Add webhook</button><span class="spacer"></span><button class="b sm" id="dcTestHooks">Send test message</button></div></div>
+  <div class="row" style="margin-top:12px"><button class="b primary" id="dcSave2">Save Discord settings</button></div>
+</section>
+
+<!-- SETTINGS -->
+<section class="tab" id="t-settings">
+  <div class="card"><h3>Manager settings</h3><div class="formgrid" id="setForm"></div>
+    <div class="row" style="margin-top:12px"><button class="b primary" id="setSave">Save settings</button><button class="b" id="elevate">Restart manager as administrator</button></div></div>
+  <div class="card" style="margin-top:12px"><h3>Logging <span class="sub mono" id="lgDir"></span></h3>
+    <p class="small muted">Turn off any log you don't want saved to disk. Everything still shows live in the manager window and the Events tab. <b>Delete files</b> removes that log's saved files.</p>
+    <div class="tblwrap"><table id="tblLogKinds"></table></div>
+    <div class="row" style="margin-top:8px"><button class="b primary" id="lgSave">Save logging choices</button><span class="spacer"></span><button class="b sm danger" id="lgClearAll">Delete all saved log files</button></div></div>
+  <div class="card" style="margin-top:12px"><h3>Stored data</h3>
+    <p class="small muted">Clears data the manager keeps. These can't be undone. Active bans always stay in force.</p>
+    <div class="tblwrap"><table id="tblData"></table></div></div>
+  <div class="card" style="margin-top:12px"><h3>How the relay works</h3>
+    <p class="small">With the relay on (the default), playit sends traffic to UDP <b id="sPub"></b> as before. The manager listens there and passes each connection to the game, which now runs on UDP <b id="sInt"></b>. That middle step is what lets the manager measure every connection and drop or block it instantly. Your playit tunnel settings don't need to change.</p>
+    <p class="small warn">Start the server from this manager instead of your own shortcut or .bat. A shortcut that starts the game on the public port collides with the relay. The manager window also needs to stay open while people are playing.</p></div>
+</section>
+</main>
+<div id="toast"></div>
+<div id="modalBg" style="display:none;position:fixed;inset:0;background:#000a;z-index:40;align-items:center;justify-content:center">
+  <div class="card" style="width:460px;max-width:92vw">
+    <h3 id="mTitle"></h3>
+    <div class="muted small" id="mSub" style="margin-bottom:10px"></div>
+    <div id="mBanType" class="field" style="margin-bottom:10px"><span>Ban type</span>
+      <select id="mKind"><option value="ban-temp">Temporary</option><option value="ban-perm">Permanent</option><option value="ban-session">Until the server restarts</option></select></div>
+    <div id="mDurWrap" class="field" style="margin-bottom:10px"><span>Duration</span>
+      <div class="row"><input id="mDurN" type="number" min="1" value="1" style="width:90px"><select id="mDurU"><option value="1">seconds</option><option value="60">minutes</option><option value="3600">hours</option><option value="86400" selected>days</option><option value="604800">weeks</option></select></div></div>
+    <label class="field"><span>Reason <b class="bad">*</b></span><input id="mReason" placeholder="e.g. ramming, abusive chat, cheating" list="reasonList"></label>
+    <label class="field" style="margin-top:8px"><span>Admin name <b class="bad">*</b> <span class="muted">(shown to the player, remembered)</span></span><input id="mBy" maxlength="40" placeholder="Your name"></label>
+    <div id="mExp" class="note" style="margin-top:10px;display:none"></div>
+    <datalist id="reasonList"><option>Ramming / wrecking</option><option>Abusive chat</option><option>Cheating</option><option>Blocking / track cutting</option><option>Ignoring warnings</option><option>AFK</option></datalist>
+    <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px">
+      <label class="chk" id="mAnnWrap"><input type="checkbox" id="mAnnounce">Announce in chat before it happens</label>
+    </div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="b" id="mCancel">Cancel</button><button class="b danger" id="mOk"></button></div>
+  </div>
+</div>
+<div id="cardBg" style="display:none;position:fixed;inset:0;background:#000b;z-index:30;overflow:auto;padding:30px 16px">
+  <div class="card" id="pcard" style="max-width:1100px;margin:0 auto;padding:18px 20px"></div>
+</div>
+
+<script>
+"use strict";
+const TOKEN = "__TOKEN__";
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path, body){
+  const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-Token":TOKEN}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  if(!r.ok && r.status===403) throw new Error("Session expired - reload the page");
+  return r.json();
+}
+async function act(path, body, okMsg){
+  try{ const r = await api(path, body); if(r && r.ok === false){ toast(r.error || "Failed", true); return r; } if(okMsg) toast(okMsg); return r; }
+  catch(e){ toast(e.message, true); }
+}
+function toast(msg, err){ const d=document.createElement("div"); if(err) d.className="err"; d.textContent=msg; $("#toast").appendChild(d); setTimeout(()=>d.remove(), err?7000:3500); }
+const fmtBps = b => b>=1e6 ? (b/1e6).toFixed(2)+" Mbps" : b>=1e3 ? (b/1e3).toFixed(1)+" kbps" : Math.round(b)+" bps";
+const fmtBytes = b => b>=1073741824 ? (b/1073741824).toFixed(2)+" GB" : b>=1048576 ? (b/1048576).toFixed(1)+" MB" : b>=1024 ? (b/1024).toFixed(1)+" KB" : b+" B";
+const fmtDur = s => { s=Math.max(0,Math.floor(s)); const d=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60); return d? `${d}d ${h}h` : h? `${h}h ${m}m` : m? `${m}m ${s%60}s` : `${s}s`; };
+const fmtTime = t => new Date(t).toLocaleTimeString();
+const fmtDate = t => t ? new Date(t).toLocaleString() : "–";
+const ago = t => t ? fmtDur((Date.now()-t)/1000)+" ago" : "–";
+
+// ---------- tabs
+const TABS = [["dash","Dashboard"],["console","Console"],["players","Players"],["punish","Punishments"],["traffic","Traffic"],["net","PC Network"],["fw","Bans & Firewall"],["config","Game Config"],["playit","playit"],["events","Events"],["results","Results"],["discord","Discord"],["settings","Settings"]];
+let curTab = localStorage.getItem("tab") || "dash";
+$("#nav").innerHTML = TABS.map(([id,n]) => `<button data-t="${id}">${n}${id==="events"?'<span class="badge" id="evBadge" style="display:none"></span>':""}</button>`).join("");
+$("#nav").onclick = e => { const b=e.target.closest("button"); if(b) showTab(b.dataset.t); };
+function showTab(id){ curTab=id; localStorage.setItem("tab",id); $$("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===id)); $$("section.tab").forEach(s=>s.classList.toggle("on",s.id==="t-"+id)); onTab[id]?.(); }
+const onTab = {};
+
+// ---------- sortable table helper
+const sortState = {};
+function renderTable(id, cols, rows, opts={}){
+  const el = $("#"+id); const st = sortState[id] || (sortState[id] = {key:opts.sort||null, asc:!!opts.asc});
+  if(st.key){ const c = cols.find(c=>c.k===st.key); if(c){ const val = c.sv || (r=>r[c.k]); rows = rows.slice().sort((a,b)=>{ let x=val(a), y=val(b); if(x==null) x=""; if(y==null) y=""; const r = typeof x==="number"&&typeof y==="number" ? x-y : String(x).localeCompare(String(y),undefined,{numeric:true}); return st.asc ? r : -r; }); } }
+  const head = "<tr>"+cols.map(c=>`<th data-k="${c.k}" class="${st.key===c.k?("sorted"+(st.asc?" asc":"")):""}">${c.h}</th>`).join("")+"</tr>";
+  const body = rows.length ? rows.map(r=>"<tr>"+cols.map(c=>`<td class="${c.cls||""}">${c.f ? c.f(r) : esc(r[c.k])}</td>`).join("")+"</tr>").join("") : `<tr><td colspan="${cols.length}" class="muted">${opts.empty||"Nothing to show"}</td></tr>`;
+  el.innerHTML = head + body;
+  el.querySelectorAll("th").forEach(th => th.onclick = () => { const k=th.dataset.k; if(st.key===k) st.asc=!st.asc; else { st.key=k; st.asc=true; } opts.rerender ? opts.rerender() : renderTable(id, cols, rows, opts); });
+}
+function textMatcher(q){ q=(q||"").trim().toLowerCase(); return q ? s => String(s).toLowerCase().includes(q) : () => true; }
+
+// ---------- charts
+function drawChart(canvas, series, opts={}){
+  const dpr = window.devicePixelRatio||1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if(!w) return;
+  canvas.width = w*dpr; canvas.height = h*dpr;
+  const g = canvas.getContext("2d"); g.scale(dpr,dpr); g.clearRect(0,0,w,h);
+  const padL = 62, padB = 18, padT = 6, cw = w-padL-6, chh = h-padB-padT;
+  let max = opts.max || 0; series.forEach(s => s.data.forEach(v => { if(v>max) max=v; }));
+  if(max<=0) max = opts.minMax || 1;
+  max *= 1.1;
+  g.font = "11px Segoe UI"; g.fillStyle = "#6b7383"; g.strokeStyle = "#232833"; g.lineWidth = 1;
+  for(let i=0;i<=4;i++){ const y = padT + chh - chh*i/4; g.beginPath(); g.moveTo(padL,y); g.lineTo(w-6,y); g.stroke(); g.fillText((opts.fmt||String)(max*i/4), 4, y+4); }
+  const n = Math.max(...series.map(s=>s.data.length), 2);
+  if(opts.span) g.fillText(opts.span, padL, h-4);
+  g.textAlign="right"; g.fillText("now", w-6, h-4); g.textAlign="left";
+  series.forEach(s => {
+    g.strokeStyle = s.color; g.lineWidth = 1.6; g.beginPath();
+    s.data.forEach((v,i) => { const x = padL + cw*(i+(n-s.data.length))/(n-1), y = padT + chh - chh*(v/max); i ? g.lineTo(x,y) : g.moveTo(x,y); });
+    g.stroke();
+    if(s.fill){ g.lineTo(padL+cw, padT+chh); g.lineTo(padL+cw*(n-s.data.length)/(n-1), padT+chh); g.closePath(); g.fillStyle = s.color+"22"; g.fill(); }
+  });
+}
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+// ---------- global state polling
+let S = null, playitS = null;
+async function pollState(){
+  try{ S = await api("/api/state"); renderHeader(); if(curTab==="dash") renderDash(); if(curTab==="players") renderOnline(); }
+  catch(e){ $("#hServer").innerHTML = `<span class="dot bad"></span><span>Manager offline</span>`; }
+}
+function renderHeader(){
+  const sv = S.server;
+  $("#hServer").innerHTML = sv.running ? `<span class="dot ${sv.hung?"warn":"good"}"></span><span>Server ${sv.hung?"not responding":"running"} · ${fmtDur(sv.uptimeSec)}</span>` : `<span class="dot ${sv.wantRunning?"warn":"bad"}"></span><span>Server ${sv.wantRunning?"restarting…":"stopped"}</span>`;
+  const r = S.relay;
+  $("#hRelay").innerHTML = !r.enabled ? `<span class="dot"></span><span>Relay off</span>` : r.active ? `<span class="dot ${r.locked?"warn":"good"}"></span><span>Relay :${r.port}${r.locked?" (locked)":""}</span>` : `<span class="dot bad"></span><span>Relay error</span>`;
+  $("#hPlayers").textContent = `${S.players.length} player${S.players.length===1?"":"s"}`;
+  $("#hNet").textContent = `↓ ${fmtBps(S.net.rx)}  ↑ ${fmtBps(S.net.tx)}`;
+  $("#hAdmin").innerHTML = S.admin ? `<span class="dot good"></span>Admin` : `<span class="dot warn"></span>Not admin`;
+  $("#btnStart").disabled = sv.running; $("#btnStop").disabled = !sv.running && !sv.wantRunning; $("#btnRestart").disabled = !sv.running;
+  if(playitS){ const ok = playitS.processes.length>0; $("#hPlayit").innerHTML = `<span class="dot ${ok?(playitS.lastError&&!playitS.lastConnected?"warn":"good"):"bad"}"></span><span>playit ${ok?"running":"not running"}${playitS.tunnels!=null?` · ${playitS.tunnels} tunnel${playitS.tunnels==1?"":"s"}`:""}</span>`; }
+}
+$("#btnStart").onclick = () => act("/api/server/start", {}, "Starting server…");
+$("#btnStop").onclick = () => { if(confirm("Stop the server? Everyone connected will be disconnected.")) act("/api/server/stop", {}, "Server stopped"); };
+$("#btnRestart").onclick = () => { if(confirm("Restart the server process? Players will be disconnected and need to rejoin.")) act("/api/server/restart", {}, "Restarting…"); };
+
+// ---------- dashboard
+let series = [];
+async function pollSeries(){ try{ series = await api("/api/series?seconds=600"); if(curTab==="dash") drawDashCharts(); }catch{} }
+function drawDashCharts(){
+  const sp = "last " + fmtDur(series.length);
+  drawChart($("#chRelay"), [{data:series.map(p=>p.InBps), color:css("--accent"), fill:1},{data:series.map(p=>p.OutBps), color:css("--good"), fill:1}], {fmt:fmtBps, span:sp, minMax:1000});
+  drawChart($("#chNet"), [{data:series.map(p=>p.NetRx), color:css("--violet"), fill:1},{data:series.map(p=>p.NetTx), color:css("--warn"), fill:1}], {fmt:fmtBps, span:sp, minMax:1000});
+  drawChart($("#chFlows"), [{data:series.map(p=>p.Flows), color:css("--cyan"), fill:1}], {fmt:v=>v.toFixed(v<10?1:0), span:sp, minMax:4});
+  drawChart($("#chCpu"), [{data:series.map(p=>p.Cpu), color:css("--bad"), fill:1}], {fmt:v=>v.toFixed(0)+"%", span:sp, minMax:10});
+  const last = series[series.length-1];
+  if(last){ $("#lblRelayNow").textContent = `in ${fmtBps(last.InBps)} · out ${fmtBps(last.OutBps)} · ${last.InPps+last.OutPps} pkt/s`; $("#lblNetNow").textContent = `↓ ${fmtBps(last.NetRx)} ↑ ${fmtBps(last.NetTx)}`; }
+}
+function renderDash(){
+  if(!S) return; const sv=S.server;
+  const card = (k,v,s,cls="") => `<div class="card stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${s||"&nbsp;"}</div></div>`;
+  $("#dashCards").innerHTML =
+    card("Server", sv.running?(sv.hung?"Not responding":"Running"):"Stopped", sv.running?`pid ${sv.pid} · UDP ${sv.port}`:(sv.crashes?`${sv.crashes} crash(es) this run`:""), sv.running?(sv.hung?"warn":"good"):"bad") +
+    card("Uptime", sv.running?fmtDur(sv.uptimeSec):"–", sv.running?`since ${fmtTime(sv.startedAt)}`:"") +
+    card("Players", S.players.filter(p=>!p.Spectator).length, `${S.players.filter(p=>p.Spectator).length} spectating`) +
+    card("Session", esc((S.session||"–").replace(/ - \[.*$/,"")), "") +
+    card("CPU", sv.running?sv.cpu+"%":"–", sv.running?`${sv.threads} threads`:"") +
+    card("Memory", sv.running?fmtBytes(sv.workingSet):"–", sv.running?`private ${fmtBytes(sv.privateBytes)}`:"") +
+    card("Relay", !S.relay.enabled?"Off":S.relay.active?(S.relay.locked?"Locked":"Active"):"Error", S.relay.enabled?`public ${S.relay.port} → game ${S.relay.internalPort}`:"traffic monitoring off", !S.relay.enabled?"":S.relay.active?(S.relay.locked?"warn":"good"):"bad") +
+    card("PC network", `↓ ${fmtBps(S.net.rx)}`, `↑ ${fmtBps(S.net.tx)}`);
+  $("#dashPlayers").innerHTML = S.players.length ? S.players.map(p=>`<div class="row" style="justify-content:space-between;padding:3px 0;border-bottom:1px solid var(--line)"><span><b>#${p.Num>0?p.Num:"–"}</b> ${esc(p.Name)} ${p.Spectator?'<span class="tag">spectator</span>':""}</span><span class="muted">${fmtDur((Date.now()-p.Joined)/1000)}</span></div>`).join("") : `<span class="muted">Nobody online.</span>`;
+  $("#dashEvents").innerHTML = events.slice(-40).reverse().map(e=>`<div style="padding:2px 0"><span class="muted">${fmtTime(e.T)}</span> <span class="tag ${e.Level}">${e.Level}</span> ${esc(e.Msg)}</div>`).join("") || `<span class="muted">No events yet.</span>`;
+  drawDashCharts();
+}
+onTab.dash = renderDash;
+
+// ---------- console
+const CATS = ["join","leave","kick","ban","cheat","chat","session","clients","command","system"];
+let logLines = [], lastLogId = 0;
+$("#cfCats").innerHTML = CATS.map(c=>`<label class="chk"><input type="checkbox" class="cfCat" value="${c}" checked><span class="tag ${c}">${c}</span></label>`).join("");
+async function pollConsole(){
+  try{ const r = await api("/api/console?since="+lastLogId); if(r.length){ lastLogId = r[r.length-1].Id; logLines.push(...r); if(logLines.length>20000) logLines.splice(0, logLines.length-20000); if(curTab==="console") renderConsole(); } }catch{}
+}
+function consoleFilter(){
+  const cats = new Set($$(".cfCat").filter(c=>c.checked).map(c=>c.value));
+  const q = $("#cfText").value, mins = +$("#cfTime").value, inv = $("#cfInvert").checked;
+  let test = () => true, re = null;
+  if(q){ if($("#cfRegex").checked){ try{ re = new RegExp(q, $("#cfCase").checked?"g":"gi"); test = s => { re.lastIndex=0; return re.test(s); }; $("#cfText").style.borderColor=""; }catch{ $("#cfText").style.borderColor=css("--bad"); } }
+         else { const cs = $("#cfCase").checked; test = cs ? s => s.includes(q) : s => s.toLowerCase().includes(q.toLowerCase()); } }
+  const since = mins ? Date.now()-mins*60000 : 0;
+  return {rows: logLines.filter(l => cats.has(l.Cat) && l.T>=since && (q ? test(l.Text)!==inv : true)), q, re, inv};
+}
+function hl(text, f){
+  if(!f.q || f.inv) return esc(text);
+  let re; try{ re = f.re ? new RegExp(f.re.source, f.re.flags) : new RegExp(f.q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"), $("#cfCase").checked?"g":"gi"); }catch{ return esc(text); }
+  let out = "", last = 0, m; re.lastIndex = 0;
+  while((m = re.exec(text))){ if(m[0]===""){ re.lastIndex++; continue; } out += esc(text.slice(last, m.index)) + "<mark>" + esc(m[0]) + "</mark>"; last = m.index + m[0].length; }
+  return out + esc(text.slice(last));
+}
+function renderConsole(){
+  const f = consoleFilter(), el = $("#console");
+  const shown = f.rows.slice(-3000);
+  el.innerHTML = shown.map(l=>`<div class="ln"><span class="t">${fmtTime(l.T)}</span><span class="c"><span class="tag ${l.Cat}">${l.Cat}</span></span><span>${hl(l.Text,f)}</span></div>`).join("") || `<div class="muted">No log lines match. ${S&&!S.server.running?"The server isn't running.":""}</div>`;
+  $("#cfCount").textContent = `${f.rows.length} of ${logLines.length} lines` + (f.rows.length>3000?" (showing last 3000)":"");
+  if($("#cfFollow").checked) el.scrollTop = el.scrollHeight;
+}
+["#cfText","#cfRegex","#cfCase","#cfInvert","#cfTime"].forEach(s=>$(s).addEventListener("input", renderConsole));
+$("#cfCats").addEventListener("change", renderConsole);
+$("#cfClear").onclick = () => { $("#cfText").value=""; $("#cfRegex").checked=$("#cfCase").checked=$("#cfInvert").checked=false; $("#cfTime").value="0"; $$(".cfCat").forEach(c=>c.checked=true); renderConsole(); };
+$("#cfExport").onclick = () => { const f=consoleFilter(); const blob=new Blob([f.rows.map(l=>`${new Date(l.T).toISOString()} [${l.Cat}] ${l.Text}`).join("\r\n")],{type:"text/plain"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="mxb-console.txt"; a.click(); };
+async function sendCmd(text){ if(!text.trim()) return; const r = await act("/api/console/send", {text}); if(r&&r.ok) $("#cmdInput").value=""; }
+$("#cmdSend").onclick = () => sendCmd($("#cmdInput").value);
+$("#cmdInput").addEventListener("keydown", e => { if(e.key==="Enter") sendCmd($("#cmdInput").value); });
+const QUICK = [["!restart","Restart event (keeps the server process running)"],["!whitelist update","Reload whitelist"],["!blacklist update","Reload blacklist"]];
+$("#quickCmds").innerHTML = '<span class="muted small">Quick:</span>' + QUICK.map(([c,t])=>`<button class="b sm" title="${esc(t)}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
+$("#quickCmds").onclick = e => { const b=e.target.closest("button"); if(b && confirm(`Send "${b.dataset.c}" to the server?`)) sendCmd(b.dataset.c); };
+onTab.console = renderConsole;
+
+// ---------- players
+let history = [], lists = {whitelist:new Set(), blacklist:new Set()};
+async function loadLists(){
+  for(const n of ["whitelist","blacklist"]){ try{ const r = await api("/api/lists?name="+n); lists[n] = new Set((r.guids||[]).map(s=>s.toUpperCase())); $("#"+(n==="whitelist"?"wl":"bl")+"Text").value = r.text; $("#"+(n==="whitelist"?"wl":"bl")+"Path").textContent = r.path + (r.exists?"":" (not created yet)"); }catch{} }
+}
+const recOf = guid => history.find(h => h.Guid === guid);
+const isBanned = guid => { const r = recOf(guid); return !!(r && r.BanType) || lists.blacklist.has((guid||"").toUpperCase()); };
+const plink = (guid, name) => `<a href="#" class="plink" data-card="${esc(guid||"")}">${esc(name||"?")}</a>`;
+function playerActions(p, online){
+  const g = esc(p.Guid||""), nm = esc(p.Name || (p.Names||[]).slice(-1)[0] || ""), num = online ? (p.Num||0) : 0;
+  const wl = lists.whitelist.has((p.Guid||"").toUpperCase());
+  const btn = (a, label, cls="", title="") => `<button class="b sm ${cls}" data-a="${a}" data-num="${num}" data-guid="${g}" data-name="${nm}"${title?` title="${esc(title)}"`:""}>${label}</button>`;
+  let h = btn("warn","Warn","","Give a warning (counts towards the warning limit)") + " ";
+  if(online) h += btn("kick","Kick") + " ";
+  h += isBanned(p.Guid) ? btn("unban","Unban","good") + " " : btn("ban","Ban","danger") + " ";
+  h += wl ? btn("unwhitelist","Un-whitelist") : btn("whitelist","Whitelist");
+  if(!online) h += " " + btn("forget","✕","","Remove from history");
+  return h;
+}
+async function onPlayerAction(e){
+  const b = e.target.closest("button[data-a]"); if(!b) return;
+  const a = b.dataset.a, d = {action:a, guid:b.dataset.guid, name:b.dataset.name, num:+(b.dataset.num||0)};
+  if(a==="warn" || a==="kick" || a==="ban"){ const res = await sanctionDialog(a, d); if(!res) return; Object.assign(d, res); }
+  if(a==="unban"){ const sess = recOf(d.guid)?.BanType==="session" && CFG?.BanNoticeOnJoin===false; const r = prompt(`Unban ${d.name}?\n` + (sess ? "This was an \"until restart\" ban using the game's own ban, so they can't rejoin until the server is restarted (Dashboard → Restart)." : "They can rejoin straight away.") + `\n\nOptional note:`, ""); if(r===null) return; d.reason = r; d.by = localStorage.getItem("adminName") || ""; }
+  if(a==="unwarn"){ const r = prompt(`Clear all active warnings for ${d.name}?\n\nOptional note:`, ""); if(r===null) return; d.reason = r; d.by = localStorage.getItem("adminName") || ""; }
+  if(a==="forget" && !confirm(`Remove ${d.name} from history? Their sessions, names and punishment record are deleted too.`)) return;
+  if(a==="note"){ const t = d.text = (b.dataset.text !== undefined ? b.dataset.text : prompt(`Note for ${d.name}:`, recOf(d.guid)?.Notes||"")); if(t===null) return; }
+  const r = await act("/api/players/action", d, {warn:"Warning given",unwarn:"Warnings cleared",kick:"Kick sent",ban:"Banned",unban:"Unbanned",whitelist:"Added to whitelist",unwhitelist:"Removed from whitelist",note:"Note saved",forget:"Removed"}[a]);
+  if(r && r.limit) toast(`${d.name} reached the warning limit: ${PUN?.warnAction || "punishment applied"}`);
+  await loadLists(); await loadHistory();
+  if(curTab==="punish") loadPunish();
+  if(cardGuid === d.guid){ if(a==="forget") closeCard(); else openCard(d.guid); }
+}
+$("#tblOnline").onclick = onPlayerAction; $("#tblHist").onclick = onPlayerAction;
+function sanctionDialog(kind, d){
+  return new Promise(resolve => {
+    const online = S && S.players.some(p => p.Guid === d.guid);
+    const rec = recOf(d.guid), lim = CFG?.WarnLimit || PUN?.warnLimit || 3;
+    const curWarns = rec ? (rec.Sanctions||[]).filter(s => s.Action==="warn" && !s.Cleared).length : 0;
+    $("#mTitle").textContent = ({warn:"Warn ",kick:"Kick ",ban:"Ban "})[kind] + d.name;
+    $("#mOk").textContent = ({warn:"Warn",kick:"Kick",ban:"Ban"})[kind];
+    $("#mOk").className = "b " + (kind==="warn" ? "primary" : "danger");
+    $("#mBanType").style.display = kind==="ban" ? "" : "none";
+    $("#mAnnWrap").style.display = kind==="warn" ? "none" : "";
+    $("#mKind").value = "ban-temp"; $("#mDurN").value = 1; $("#mDurU").value = "1440";
+    const sub = () => {
+      if(kind==="warn") return `Warning ${curWarns+1} of ${lim}.` + (curWarns+1 >= lim ? ` This one reaches the limit, so they also get: ${PUN?.warnAction || "the warning punishment"}.` : "") + (online ? " The warning is shown in chat." : " They're offline, so it's only recorded.");
+      if(kind==="kick") return "Removes them from the server. They can rejoin straight away.";
+      const k = $("#mKind").value;
+      const what = k==="ban-temp" ? "Lifts itself when the time runs out. You can unban early at any time." : k==="ban-perm" ? "Lasts until you unban them." : "Lifts itself when the server restarts.";
+      return (online ? "Removes them after a short chat notice. " : "They're offline, so they'll be blocked next time they try. ") + what + (CFG?.BanNoticeOnJoin !== false ? " If they try to rejoin, chat tells them the reason, who banned them and when it expires, then they're removed." : "");
+    };
+    const secs = () => Math.max(1, Math.round((+$("#mDurN").value||1) * +$("#mDurU").value));
+    const upd = () => {
+      const k = $("#mKind").value, isBan = kind==="ban";
+      $("#mDurWrap").style.display = isBan && k==="ban-temp" ? "" : "none"; $("#mSub").textContent = sub();
+      $("#mExp").style.display = isBan ? "" : "none";
+      if(isBan) $("#mExp").innerHTML = "Expires: <b>" + esc(k==="ban-perm" ? (CFG?.PermExpiresText || "1/1/3000") + " (permanent)" : k==="ban-session" ? "next server restart" : new Date(Date.now()+secs()*1000).toLocaleString() + " (" + fmtSecs(secs()) + ")") + "</b>";
+    };
+    $("#mKind").onchange = $("#mDurN").oninput = $("#mDurU").onchange = upd; upd();
+    $("#mReason").value = ""; $("#mBy").value = localStorage.getItem("adminName") || "";
+    $("#mAnnounce").checked = kind==="ban"; $("#mAnnounce").disabled = !online;
+    $("#modalBg").style.display = "flex"; setTimeout(()=>($("#mBy").value ? $("#mReason") : $("#mBy")).focus(), 50);
+    const done = v => { $("#modalBg").style.display = "none"; $("#mOk").onclick = $("#mCancel").onclick = null; resolve(v); };
+    $("#mCancel").onclick = () => done(null);
+    $("#mOk").onclick = () => {
+      const reason = $("#mReason").value.trim(), by = $("#mBy").value.trim();
+      if(!reason){ toast("A reason is required", true); $("#mReason").focus(); return; }
+      if(!by){ toast("Your admin name is required", true); $("#mBy").focus(); return; }
+      localStorage.setItem("adminName", by);
+      const res = {reason, by, announce: $("#mAnnounce").checked};
+      if(kind==="ban"){ res.kind = $("#mKind").value; res.seconds = res.kind==="ban-temp" ? secs() : 0; }
+      done(res);
+    };
+    $("#mBy").onkeydown = e => { if(e.key==="Enter") $("#mOk").click(); if(e.key==="Escape") done(null); };
+    $("#mReason").onkeydown = e => { if(e.key==="Enter") $("#mOk").click(); if(e.key==="Escape") done(null); };
+  });
+}
+$("#msgAllBtn").onclick = async () => { const t=$("#msgAll").value.trim(); if(!t) return; if(t.startsWith("!")){ toast("Use the Console tab for ! commands", true); return; } const r=await act("/api/players/action",{action:"message",text:t},"Message sent"); if(r&&r.ok) $("#msgAll").value=""; };
+let relayData = null;
+function renderOnline(){
+  if(!S) return;
+  const m = textMatcher($("#pfOnline").value), hideSpec = $("#pfHideSpec").checked;
+  const rows = S.players.filter(p => (!hideSpec || !p.Spectator) && m(`${p.Num} ${p.Name} ${p.Guid} ${p.Addr}`));
+  $("#plOnlineCount").textContent = `${S.players.length} online`;
+  const flowFor = p => relayData?.flows.find(f => p.Addr && p.Addr.endsWith(":"+f.upPort));
+  renderTable("tblOnline", [
+    {k:"Num",h:"#",f:p=>p.Num>0?p.Num:"–"},
+    {k:"Name",h:"Name",f:p=>{ const r=recOf(p.Guid), w=r?(r.Sanctions||[]).filter(s=>s.Action==="warn"&&!s.Cleared).length:0; return `<b>${plink(p.Guid,p.Name)}</b> ${p.Spectator?'<span class="tag">spectator</span>':""}${w?` <span class="tag warn">${w} warning${w>1?"s":""}</span>`:""}`; }},
+    {k:"Guid",h:"GUID",cls:"mono"},
+    {k:"Addr",h:"Joined (game clock)",cls:"mono"},
+    {k:"Joined",h:"Online for",f:p=>fmtDur((Date.now()-p.Joined)/1000), sv:p=>-p.Joined},
+    {k:"traffic",h:"Traffic",f:p=>{ const f=flowFor(p); return f?`↓${fmtBps(f.bpsIn)} ↑${fmtBps(f.bpsOut)}`:'<span class="muted">–</span>'; }},
+    {k:"act",h:"",f:p=>playerActions(p,true)}
+  ], rows, {empty: S.server.running ? "Nobody online" : "Server not running", rerender: renderOnline});
+}
+async function loadHistory(){ try{ history = await api("/api/players/history"); renderHistory(); }catch{} }
+function renderHistory(){
+  const m = textMatcher($("#pfHist").value), hrs = +$("#pfSeen").value, minJ = +$("#pfJoins").value || 0;
+  const rows = history.filter(p => m(`${p.Names.join(" ")} ${p.Guid} ${p.Notes}`) && (!hrs || p.LastSeen > Date.now()-hrs*3600000) && (!$("#pfBanned").checked || lists.blacklist.has(p.Guid.toUpperCase())) && (!$("#pfWl").checked || lists.whitelist.has(p.Guid.toUpperCase())) && (!$("#pfMulti").checked || p.Names.length>1) && p.Joins>=minJ);
+  renderTable("tblHist", [
+    {k:"Names",h:"Name(s)",f:p=>`<b>${plink(p.Guid,p.Names[p.Names.length-1])}</b>${p.Names.length>1?` <span class="muted">aka ${esc(p.Names.slice(0,-1).join(", "))}</span>`:""}${banTag(p)}${lists.whitelist.has(p.Guid.toUpperCase())?' <span class="tag join">whitelisted</span>':""}`, sv:p=>p.Names[p.Names.length-1]},
+    {k:"Guid",h:"GUID",cls:"mono"},
+    {k:"Joins",h:"Joins"},
+    {k:"TotalSeconds",h:"Total time",f:p=>fmtDur(p.TotalSeconds)},
+    {k:"FirstSeen",h:"First seen",f:p=>fmtDate(p.FirstSeen)},
+    {k:"LastSeen",h:"Last seen",f:p=>ago(p.LastSeen)},
+    {k:"LastLeaveReason",h:"Last left",f:p=>esc(p.LastLeaveReason||"–")},
+    {k:"Kicks",h:"Warns/Kicks/Bans",f:p=>{ const s=p.Sanctions||[]; const w=s.filter(x=>x.Action==="warn").length, k=s.filter(x=>/kick$/.test(x.Action)).length, bn=s.filter(x=>/ban/.test(x.Action)&&x.Action!=="unban").length; return `<span title="${esc(s.map(x=>`${fmtDate(x.T)}  ${sancLabel(x.Action)}${x.Reason?": "+x.Reason:""}`).join("\n"))}">${w}/${k}/${bn}</span>`; }, sv:p=>(p.Sanctions||[]).length},
+    {k:"BanReason",h:"Ban reason",f:p=>p.BanType?`${esc(p.BanReason||"(none given)")} <span class="muted small">${ago(p.BannedAt)}</span>`:'<span class="muted">–</span>'},
+    {k:"Notes",h:"Note",f:p=>esc(p.Notes)},
+    {k:"act",h:"",f:p=>playerActions(p,false)}
+  ], rows, {sort:"LastSeen", asc:false, empty:"No players recorded yet", rerender: renderHistory});
+}
+["#pfHist","#pfSeen","#pfBanned","#pfWl","#pfMulti","#pfJoins"].forEach(s=>$(s).addEventListener("input", renderHistory));
+["#pfOnline","#pfHideSpec"].forEach(s=>$(s).addEventListener("input", renderOnline));
+onTab.players = () => { renderOnline(); loadLists().then(loadHistory); };
+
+// ---------- punishments
+const SANC = {
+  "warn":["Warning","warn"], "unwarn":["Warnings cleared","leave"], "kick":["Kick","kick"], "game-kick":["Kicked (game)","kick"],
+  "ban-session":["Ban until restart","ban"], "ban-temp":["Temp ban","ban"], "ban-perm":["Permanent ban","ban"], "game-ban":["Banned (game)","ban"],
+  "unban":["Unban","join"], "cheat":["Cheat detected","cheat"]
+};
+const sancLabel = a => (SANC[a]||[a])[0];
+const sancTag = a => `<span class="tag ${(SANC[a]||[])[1]||""}">${esc(sancLabel(a))}</span>`;
+const SANC_GROUPS = [["warn","Warnings",a=>a==="warn"],["kick","Kicks",a=>/kick$/.test(a)],["ban","Bans",a=>/ban/.test(a)&&a!=="unban"],["lift","Unbans / cleared",a=>a==="unban"||a==="unwarn"],["cheat","Cheat",a=>a==="cheat"]];
+const fmtSecs = s => { if(!s) return ""; const u = (n,w) => `${n} ${w}${n===1?"":"s"}`; return s%604800===0 ? u(s/604800,"week") : s%86400===0 ? u(s/86400,"day") : s%3600===0 ? u(s/3600,"hour") : s%60===0 ? u(s/60,"minute") : u(s,"second"); };
+const fmtMins = m => fmtSecs((m||0)*60);
+const fmtLap = ms => { if(!ms) return "–"; const h=Math.floor(ms/3600000), m=Math.floor(ms%3600000/60000), s=Math.floor(ms%60000/1000), x=ms%1000; return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(s).padStart(2,"0")+"."+String(x).padStart(3,"0"); };
+const sancLen = s => s.Seconds || (s.Minutes||0)*60;
+const byOf = s => s.By || (s.Source==="manager" ? "you" : s.Source);
+const banTypeLabel = t => ({temp:"temporary", perm:"permanent", session:"until restart"})[t] || t || "";
+function banLeft(b){ // b: {type, until}
+  if(b.type==="perm") return `permanent (expires ${CFG?.PermExpiresText || "1/1/3000"})`;
+  if(b.type==="session") return "lifts when the server restarts";
+  if(b.until) return b.until > Date.now() ? `${fmtDur((b.until-Date.now())/1000)} left` : "expiring…";
+  return "";
+}
+function banTag(p){
+  if(p.BanType) return ` <span class="tag ban" title="${esc(banLeft({type:p.BanType,until:p.BanUntil}))}">banned · ${esc(banTypeLabel(p.BanType))}</span>`;
+  return lists.blacklist.has(p.Guid.toUpperCase()) ? ' <span class="tag ban">blacklisted</span>' : "";
+}
+function sancDetail(s){
+  const bits = [];
+  if(s.Action==="ban-temp" && sancLen(s)) bits.push(fmtSecs(sancLen(s)));
+  if(s.Action==="ban-temp" && s.Until) bits.push(s.Until > Date.now() && !s.Cleared ? `expires ${fmtDate(s.Until)}` : `ended ${fmtDate(s.Until)}`);
+  if(s.Action==="ban-perm" && !s.Cleared) bits.push(`expires ${CFG?.PermExpiresText || "1/1/3000"}`);
+  if(s.Cleared && s.Action!=="ban-temp") bits.push(s.Action==="warn" ? "cleared" : "lifted");
+  else if(s.Cleared) bits.push("lifted");
+  return bits.length ? `<span class="muted small">${esc(bits.join(" · "))}</span>` : "";
+}
+let PUN = null;
+$("#ufTypes").innerHTML = SANC_GROUPS.map(([k,n]) => `<label class="chk"><input type="checkbox" class="ufType" value="${k}" checked>${n}</label>`).join("");
+async function loadPunish(){
+  try{ PUN = await api("/api/punishments"); }catch{ return; }
+  if(!CFG) try{ await loadConfig(); }catch{}
+  renderPunish(); renderWarnForm();
+}
+function renderPunish(){
+  if(!PUN) return;
+  const H = PUN.history || [], day = Date.now()-86400000, week = Date.now()-7*86400000;
+  const card = (k,v,s,cls="") => `<div class="card stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${s||"&nbsp;"}</div></div>`;
+  const cnt = (f, since=0) => H.filter(s => f(s.Action) && s.T >= since).length;
+  const g = k => SANC_GROUPS.find(x=>x[0]===k)[2];
+  $("#punCards").innerHTML =
+    card("Active bans", PUN.banned.length, `${PUN.banned.filter(b=>b.type==="perm").length} permanent · ${PUN.banned.filter(b=>b.type==="temp").length} temporary · ${PUN.banned.filter(b=>b.type==="session").length} until restart`, PUN.banned.length?"bad":"") +
+    card("Players with warnings", PUN.warned.length, `limit ${PUN.warnLimit} → ${esc(PUN.warnAction)}`, PUN.warned.length?"warn":"") +
+    card("Warnings", cnt(g("warn")), `${cnt(g("warn"),day)} in the last 24 h`) +
+    card("Kicks", cnt(g("kick")), `${cnt(g("kick"),day)} in the last 24 h · ${cnt(g("kick"),week)} this week`) +
+    card("Bans", cnt(g("ban")), `${cnt(g("ban"),day)} in the last 24 h · ${cnt(g("ban"),week)} this week`);
+  $("#warnRule").textContent = `(${PUN.warnLimit} warnings → ${PUN.warnAction})`;
+  const btn = (a, label, guid, name, cls="") => `<button class="b sm ${cls}" data-a="${a}" data-guid="${esc(guid)}" data-name="${esc(name||"")}">${label}</button>`;
+  renderTable("tblActiveBans", [
+    {k:"name",h:"Player",f:b=>`<b>${plink(b.guid,b.name)}</b>`},
+    {k:"type",h:"Type",f:b=>`<span class="tag ban">${esc(banTypeLabel(b.type))}</span>`},
+    {k:"reason",h:"Reason",f:b=>esc(b.reason||"(none given)")},
+    {k:"by",h:"By",f:b=>esc(b.by||"–")},
+    {k:"since",h:"Banned",f:b=>ago(b.since), sv:b=>-b.since},
+    {k:"until",h:"Expires",f:b=>`<b>${esc(b.expires||"")}</b><div class="muted small">${esc(banLeft(b))}</div>`, sv:b=>b.type==="temp"?b.until:9e15},
+    {k:"blockedJoins",h:"Tried to rejoin",f:b=>b.blockedJoins?`${b.blockedJoins}×`:'<span class="muted">–</span>'},
+    {k:"act",h:"",f:b=>btn("unban","Unban",b.guid,b.name,"good")}
+  ], PUN.banned, {sort:"since", asc:false, empty:"Nobody is banned", rerender:renderPunish});
+  renderTable("tblWarned", [
+    {k:"name",h:"Player",f:w=>`<b>${plink(w.guid,w.name)}</b>`},
+    {k:"count",h:"Warnings",f:w=>`<span class="${w.count>=PUN.warnLimit-1?"bad":"warn"}">${w.count} / ${PUN.warnLimit}</span>`},
+    {k:"last",h:"Last warning",f:w=>{ const l = H.filter(s=>s.Guid===w.guid && s.Action==="warn" && !s.Cleared).sort((a,b)=>b.T-a.T)[0]; return l?`${esc(l.Reason||"")} <span class="muted small">${ago(l.T)}</span>`:""; }},
+    {k:"act",h:"",f:w=>btn("warn","Warn",w.guid,w.name) + " " + btn("unwarn","Clear",w.guid,w.name)}
+  ], PUN.warned, {sort:"count", asc:false, empty:"No active warnings", rerender:renderPunish});
+  // history
+  const m = textMatcher($("#ufText").value), types = $$(".ufType").filter(c=>c.checked).map(c=>c.value), src = $("#ufSource").value, hrs = +$("#ufTime").value;
+  const typeOk = a => SANC_GROUPS.some(([k,,f]) => types.includes(k) && f(a));
+  const rows = H.filter(s => typeOk(s.Action) && (!src || s.Source===src) && (!hrs || s.T > Date.now()-hrs*3600000) && m(`${s.Name} ${s.Guid} ${s.Reason} ${sancLabel(s.Action)}`));
+  $("#ufCount").textContent = `${rows.length} of ${H.length}`;
+  renderTable("tblPun", [
+    {k:"T",h:"When",f:s=>`${fmtDate(s.T)}<div class="muted small">${ago(s.T)}</div>`},
+    {k:"Name",h:"Player",f:s=>`<b>${plink(s.Guid,s.Name)}</b>`},
+    {k:"Action",h:"Type",f:s=>sancTag(s.Action), sv:s=>sancLabel(s.Action)},
+    {k:"Reason",h:"Reason",f:s=>esc(s.Reason||"–")},
+    {k:"detail",h:"Length / status",f:sancDetail, sv:s=>sancLen(s)},
+    {k:"By",h:"By",f:s=>`${esc(byOf(s))}${s.By&&s.Source!=="manager"?` <span class="muted small">(${esc(s.Source)})</span>`:""}`, sv:s=>byOf(s)},
+    {k:"Guid",h:"GUID",cls:"mono"}
+  ], rows, {sort:"T", asc:false, empty:"No punishments recorded yet", rerender:renderPunish});
+  window._punRows = rows;
+}
+["#ufText","#ufSource","#ufTime"].forEach(s=>$(s).addEventListener("input", renderPunish));
+$("#ufTypes").addEventListener("change", renderPunish);
+$("#ufExport").onclick = () => {
+  const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
+  const lines = [["Time","Player","GUID","Type","Reason","Minutes","Until","Cleared","By"].join(",")].concat((window._punRows||[]).map(s => [new Date(s.T).toISOString(), s.Name, s.Guid, sancLabel(s.Action), s.Reason, s.Minutes||"", s.Until?new Date(s.Until).toISOString():"", s.Cleared?"yes":"", s.Source].map(q).join(",")));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\r\n")],{type:"text/csv"})); a.download = "mxb-punishments.csv"; a.click();
+};
+["#tblActiveBans","#tblWarned"].forEach(s => $(s).onclick = onPlayerAction);
+const WARN_FIELDS = [
+  ["WarnLimit","int","Warnings before punishment",""],
+  ["WarnAction","action","Punishment at the limit",""],
+  ["WarnBanMinutes","int","Temp ban length (minutes)","1440 = 1 day · 10080 = 1 week. Only used for temporary bans"],
+  ["WarnExpireHours","int","Warnings expire after (hours)","0 = never. Older warnings stop counting"],
+  ["WarnResetAfterPunish","bool","Reset warnings after the punishment","Off = every further warning punishes again"],
+  ["WarnAnnounce","bool","Show warnings in chat",""],
+  ["WarnMessage","text","Warning chat message","{name} {admin} {count} {limit} {reason}. A | starts a new chat line"],
+  ["WarnLimitMessage","text","Limit reached chat message","{name} {limit} {action} - the ban notice with type, length and reason follows it"],
+];
+function renderWarnForm(){
+  if(!CFG || $("#warnForm").dataset.done) return;
+  $("#warnForm").innerHTML = WARN_FIELDS.map(f => f[1]!=="action" ? fieldHtml("wf_",f,CFG[f[0]]) :
+    `<label class="field"><span>${f[2]}</span><select id="wf_WarnAction">${[["kick","Kick"],["ban-temp","Temporary ban"],["ban-session","Ban until the server restarts"],["ban-perm","Permanent ban"]].map(([v,n])=>`<option value="${v}" ${CFG.WarnAction===v?"selected":""}>${n}</option>`).join("")}</select></label>`).join("");
+  $("#warnForm").dataset.done = 1;
+}
+$("#warnSave").onclick = async () => {
+  await saveConfig(c => WARN_FIELDS.forEach(f => c[f[0]] = f[1]==="action" ? $("#wf_WarnAction").value : readField("wf_",f)), "Warning rules saved");
+  delete $("#warnForm").dataset.done; loadPunish();
+};
+onTab.punish = () => { loadLists().then(loadHistory); loadPunish(); };
+setInterval(() => { if(curTab==="punish" && document.visibilityState==="visible") loadPunish(); }, 15000);
+
+// ---------- player card
+let cardGuid = null;
+document.addEventListener("click", e => { const a = e.target.closest("[data-card]"); if(!a) return; e.preventDefault(); if(a.dataset.card) openCard(a.dataset.card); });
+function closeCard(){ cardGuid = null; $("#cardBg").style.display = "none"; }
+$("#cardBg").addEventListener("click", e => { if(e.target.id==="cardBg") closeCard(); });
+document.addEventListener("keydown", e => { if(e.key==="Escape" && cardGuid && $("#modalBg").style.display!=="flex") closeCard(); });
+$("#pcard").onclick = e => { if(e.target.closest("button[data-a]")) onPlayerAction(e); };
+async function openCard(guid){
+  let d; try{ d = await api("/api/player?guid="+encodeURIComponent(guid)); }catch(e){ toast(e.message, true); return; }
+  if(!d || d.ok===false){ toast(d?.error || "Couldn't load player", true); return; }
+  const wasOpen = cardGuid === guid;
+  cardGuid = guid;
+  const r = d.record, on = d.online, name = on ? on.Name : r.Names[r.Names.length-1];
+  const sessions = (r.Sessions||[]).slice().sort((a,b)=>b.Join-a.Join), sanc = (r.Sanctions||[]).slice().sort((a,b)=>b.T-a.T);
+  const closed = sessions.filter(s=>s.Leave), totalIn = sessions.reduce((a,s)=>a+(s.BytesIn||0),0), totalOut = sessions.reduce((a,s)=>a+(s.BytesOut||0),0);
+  const longest = closed.reduce((a,s)=>Math.max(a,(s.Leave-s.Join)/1000),0);
+  const badges = [
+    on ? `<span class="tag join">online · #${on.Num} · ${fmtDur((Date.now()-on.Joined)/1000)}</span>` : `<span class="tag leave">offline</span>`,
+    r.BanType ? `<span class="tag ban">banned · ${esc(banTypeLabel(r.BanType))}${r.BanType==="temp"&&r.BanUntil?" · "+esc(banLeft({type:"temp",until:r.BanUntil})):""}</span>` : d.blacklisted ? `<span class="tag ban">blacklisted</span>` : "",
+    d.activeWarnings ? `<span class="tag warn">${d.activeWarnings} / ${d.warnLimit} warnings</span>` : "",
+    d.whitelisted ? `<span class="tag join">whitelisted</span>` : "",
+    r.Names.length>1 ? `<span class="tag session">${r.Names.length} names</span>` : ""
+  ].filter(Boolean).join(" ");
+  const stat = (k,v,s="") => `<div class="card stat"><div class="k">${k}</div><div class="v" style="font-size:16px">${v}</div><div class="s">${s||"&nbsp;"}</div></div>`;
+  const cnt = f => sanc.filter(s=>f(s.Action)).length;
+  const p = on ? {Guid:r.Guid, Name:on.Name, Num:on.Num} : {Guid:r.Guid, Names:r.Names};
+  let h = `<div class="row" style="justify-content:space-between;align-items:flex-start">
+    <div><div style="font-size:22px;font-weight:600">${esc(name)}</div>
+      <div class="row" style="margin-top:6px">${badges}</div>
+      <div class="muted small" style="margin-top:8px">GUID <span class="mono">${esc(r.Guid)}</span>${d.steamId?` · Steam ID <a class="mono" href="https://steamcommunity.com/profiles/${esc(d.steamId)}" target="_blank" rel="noopener noreferrer">${esc(d.steamId)}</a> (opens their Steam profile)`:""}</div></div>
+    <button class="b" id="cardClose">Close ✕</button></div>
+  <div class="row" style="margin-top:12px">${playerActions(p, !!on)}${d.activeWarnings?` <button class="b sm" data-a="unwarn" data-guid="${esc(r.Guid)}" data-name="${esc(name)}">Clear warnings</button>`:""}</div>
+  ${r.BanType?`<div class="note bad" style="margin-top:12px"><b>Banned</b> ${ago(r.BannedAt)} (${esc(banTypeLabel(r.BanType))}) by <b>${esc(r.BanBy||"unknown")}</b><br>Reason: ${esc(r.BanReason||"no reason given")}<br>Expires: <b>${esc(r.BanType==="perm" ? (CFG?.PermExpiresText||"1/1/3000") : r.BanType==="session" ? "next server restart" : fmtDate(r.BanUntil))}</b>${r.BanType==="temp"?" ("+esc(banLeft({type:"temp",until:r.BanUntil}))+")":""}${r.BlockedJoins?`<br>Tried to rejoin ${r.BlockedJoins}× while banned`:""}</div>`:""}
+  <div class="grid cards" style="margin-top:12px">
+    ${stat("First seen", fmtDate(r.FirstSeen), ago(r.FirstSeen))}
+    ${stat("Last seen", on ? "Online now" : ago(r.LastSeen), on ? "" : fmtDate(r.LastSeen))}
+    ${stat("Joins", r.Joins, `${sessions.length} sessions recorded`)}
+    ${stat("Total time", fmtDur(r.TotalSeconds), closed.length?`avg ${fmtDur(r.TotalSeconds/Math.max(1,closed.length))} · longest ${fmtDur(longest)}`:"")}
+    ${stat("Traffic", fmtBytes(totalIn+totalOut), `↓ ${fmtBytes(totalIn)} from them · ↑ ${fmtBytes(totalOut)} to them`)}
+    ${stat("Record", `${cnt(a=>a==="warn")} / ${cnt(a=>/kick$/.test(a))} / ${cnt(a=>/ban/.test(a)&&a!=="unban")}`, "warnings / kicks / bans")}
+  </div>
+  <div class="grid cols2" style="margin-top:12px">
+    <div class="card"><h3>Names used</h3><div class="tblwrap" style="max-height:28vh"><table id="cNames"></table></div></div>
+    <div class="card"><h3>Notes</h3><textarea id="cNote" rows="5" style="width:100%;box-sizing:border-box" placeholder="Private notes about this player…">${esc(r.Notes||"")}</textarea>
+      <div class="row" style="margin-top:6px"><button class="b sm primary" id="cNoteSave">Save note</button><span class="muted small">Last left because: ${esc(r.LastLeaveReason||"–")}</span></div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3>Racing</h3>
+    <div class="grid cards">${(()=>{ const x=d.racing||{}; return stat("Races", x.races||0, `${x.sessions||0} sessions · ${x.totalLaps||0} laps`) + stat("Wins", x.wins||0, `${x.podiums||0} podiums`) + stat("Best finish", x.bestFinish?("P"+x.bestFinish):"–", x.avgFinish?`average P${x.avgFinish}`:"") + stat("Tracks", (x.tracks||[]).length, (x.bikes||[]).length+" bikes ridden"); })()}</div>
+    <div class="grid cols2" style="margin-top:10px">
+      <div><h3 class="small">Fastest laps</h3><div class="tblwrap" style="max-height:30vh"><table id="cLaps"></table></div></div>
+      <div><h3 class="small">Bikes</h3><div class="tblwrap" style="max-height:30vh"><table id="cBikes"></table></div></div>
+    </div>
+    <h3 class="small" style="margin-top:10px">Results</h3><div class="tblwrap" style="max-height:34vh"><table id="cRes"></table></div></div>
+  <div class="card" style="margin-top:12px"><h3>Punishments <span class="sub">${sanc.length} total</span></h3><div class="tblwrap" style="max-height:30vh"><table id="cSanc"></table></div></div>
+  <div class="card" style="margin-top:12px"><h3>Sessions <span class="sub">${sessions.length} recorded${sessions.length>300?" (showing last 300)":""}</span></h3><div class="tblwrap" style="max-height:40vh"><table id="cSess"></table></div></div>`;
+  $("#pcard").innerHTML = h;
+  const names = (r.NameHistory && r.NameHistory.length) ? r.NameHistory : r.Names.map(n=>({Name:n}));
+  renderTable("cNames", [
+    {k:"Name",h:"Name",f:n=>`<b>${esc(n.Name)}</b>${n.Name===name?' <span class="tag join">current</span>':""}`},
+    {k:"First",h:"First used",f:n=>n.First?fmtDate(n.First):"–"},
+    {k:"Last",h:"Last used",f:n=>n.Last?ago(n.Last):"–"},
+    {k:"Count",h:"Joins",f:n=>n.Count??"–"}
+  ], names, {sort:"First", asc:true});
+  const rc = d.racing || {};
+  renderTable("cLaps", [
+    {k:"track",h:"Track",f:x=>`<b>${esc(x.track)}</b>`},
+    {k:"ms",h:"Best lap",f:x=>`<span class="mono">${esc(x.time)}</span>`},
+    {k:"rank",h:"Rank",f:x=>x.rank?("#"+x.rank):"–"},
+    {k:"bike",h:"Bike",f:x=>esc(x.bike||"–")},
+    {k:"t",h:"Set",f:x=>ago(x.t)}
+  ], rc.bestLaps||[], {sort:"track", asc:true, empty:"No lap times yet"});
+  renderTable("cBikes", [
+    {k:"bike",h:"Bike",f:x=>`<b>${esc(x.bike)}</b>`},
+    {k:"sessions",h:"Sessions"},{k:"races",h:"Races"},{k:"wins",h:"Wins"},
+    {k:"best",h:"Best lap",f:x=>x.best?`<span class="mono">${fmtLap(x.best)}</span>`:"–"}
+  ], rc.bikes||[], {sort:"sessions", asc:false, empty:"–"});
+  renderTable("cRes", [
+    {k:"T",h:"When",f:x=>fmtDate(x.T)},
+    {k:"Track",h:"Track",f:x=>esc(x.Track)},
+    {k:"Session",h:"Session",f:x=>esc(x.Session)},
+    {k:"Pos",h:"Pos",f:x=>x.Pos?`${x.Pos===1&&/race/i.test(x.Session)?"🏆 ":""}P${x.Pos}<span class="muted small"> / ${x.Entrants||"?"}</span>`:"–"},
+    {k:"Bike",h:"Bike",f:x=>esc(x.Bike||"–")},
+    {k:"BestLapMs",h:"Best lap",f:x=>x.BestLapMs?`<span class="mono">${fmtLap(x.BestLapMs)}</span>`:"–"},
+    {k:"Laps",h:"Laps",f:x=>x.Laps||"–"},
+    {k:"TotalMs",h:"Time",f:x=>x.TotalMs?`<span class="mono">${fmtLap(x.TotalMs)}</span>`:"–"}
+  ], rc.results||[], {sort:"T", asc:false, empty:"No results yet. They're recorded when the game exports results at the end of a session."});
+  renderTable("cSanc", [
+    {k:"T",h:"When",f:s=>`${fmtDate(s.T)} <span class="muted small">${ago(s.T)}</span>`},
+    {k:"Action",h:"Type",f:s=>sancTag(s.Action), sv:s=>sancLabel(s.Action)},
+    {k:"Reason",h:"Reason",f:s=>esc(s.Reason||"–")},
+    {k:"detail",h:"Length / status",f:sancDetail},
+    {k:"Name",h:"As name",f:s=>esc(s.Name||"")},
+    {k:"By",h:"By",f:s=>esc(byOf(s)), sv:s=>byOf(s)}
+  ], sanc, {sort:"T", asc:false, empty:"Clean record"});
+  renderTable("cSess", [
+    {k:"Join",h:"Joined",f:s=>fmtDate(s.Join)},
+    {k:"Leave",h:"Left",f:s=>s.Leave?fmtDate(s.Leave):'<span class="tag join">online now</span>', sv:s=>s.Leave||9e15},
+    {k:"dur",h:"Duration",f:s=>fmtDur(((s.Leave||Date.now())-s.Join)/1000), sv:s=>(s.Leave||Date.now())-s.Join},
+    {k:"Name",h:"Name",f:s=>esc(s.Name||"")+(s.Spectator?' <span class="tag">spectator</span>':"")},
+    {k:"Num",h:"#",f:s=>s.Num||"–"},
+    {k:"Reason",h:"Left because",f:s=>esc(s.Reason||(s.Leave?"–":""))},
+    {k:"traffic",h:"Traffic",f:s=>(s.BytesIn||s.BytesOut)?`↓${fmtBytes(s.BytesIn||0)} ↑${fmtBytes(s.BytesOut||0)}`:'<span class="muted">–</span>', sv:s=>(s.BytesIn||0)+(s.BytesOut||0)}
+  ], sessions.slice(0,300), {sort:"Join", asc:false, empty:"No sessions recorded yet (sessions are tracked from this update on)"});
+  $("#cardClose").onclick = closeCard;
+  $("#cNoteSave").onclick = async () => { const r2 = await act("/api/players/action", {action:"note", guid:r.Guid, name, text:$("#cNote").value}, "Note saved"); if(r2&&r2.ok) loadHistory(); };
+  if(!wasOpen || $("#cardBg").style.display==="none"){ $("#cardBg").style.display = "block"; $("#cardBg").scrollTop = 0; }
+}
+loadLists().then(loadHistory);
+setTimeout(() => { if(!CFG) loadConfig().catch(()=>{}); }, 0);   // after the rest of the script has run (CFG is declared further down)
+
+// ---------- traffic / relay
+async function pollRelay(){ try{ relayData = await api("/api/relay"); if(curTab==="traffic") renderRelay(); }catch{} }
+function renderRelay(){
+  const r = relayData; if(!r || !S) return;
+  $("#relayNote").innerHTML = !S.relay.enabled ? `<div class="note warn">The relay is off, so per-connection traffic monitoring isn't available. Turn it on in Settings, then restart the server.</div>` : r.error ? `<div class="note bad">${esc(r.error)}</div>` : "";
+  const sum = (k) => r.flows.reduce((a,f)=>a+f[k],0);
+  const card = (k,v,s,cls="") => `<div class="card stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${s||"&nbsp;"}</div></div>`;
+  $("#relayCards").innerHTML = card("Active connections", r.flows.length, `${r.totalFlows} since manager start`) + card("Players → server", fmtBps(sum("bpsIn")), `${sum("ppsIn")} pkt/s`) + card("Server → players", fmtBps(sum("bpsOut")), `${sum("ppsOut")} pkt/s`) +
+    card("Total transferred", fmtBytes(sum("bytesIn")+sum("bytesOut")), "active connections") + card("Dropped packets", r.drops.blocked+r.drops.locked+r.drops.limit+r.drops.flood+r.drops.notAllowed, `blocked ${r.drops.blocked} · locked ${r.drops.locked} · limits ${r.drops.limit} · flood ${r.drops.flood} · not allowed ${r.drops.notAllowed}`) +
+    card("New connections", S.relay.locked?"Locked":"Open", S.relay.locked?"new players are refused":"anyone can join", S.relay.locked?"warn":"good");
+  const m = textMatcher($("#ffText").value), minB = +$("#ffMin").value, minP = +$("#ffPps").value||0;
+  let rows = r.flows.slice(); if($("#ffClosed").checked) rows = rows.concat(r.recent);
+  rows = rows.filter(f => m(`${f.key} ${f.upPort} ${f.player||""}`) && (f.bpsIn+f.bpsOut)>=minB && (f.ppsIn+f.ppsOut)>=minP && (!$("#ffTunnel").checked || f.loopback) && (!$("#ffDirect").checked || !f.loopback) && (!$("#ffNoPlayer").checked || !f.player));
+  renderTable("tblFlows", [
+    {k:"key",h:"Source",cls:"mono",f:f=>`${esc(f.key)} ${f.loopback?'<span class="tag">playit</span>':'<span class="tag warn">direct</span>'}${f.closed?` <span class="tag leave">closed: ${esc(f.reason)}</span>`:""}`},
+    {k:"player",h:"Player",f:f=>f.player?`<b>${esc(f.player)}</b> #${f.playerNum}`:'<span class="muted">–</span>'},
+    {k:"bpsIn",h:"In now",f:f=>fmtBps(f.bpsIn)},{k:"bpsOut",h:"Out now",f:f=>fmtBps(f.bpsOut)},
+    {k:"ppsIn",h:"Pkt/s in/out",f:f=>`${f.ppsIn}/${f.ppsOut}`, sv:f=>f.ppsIn+f.ppsOut},
+    {k:"peakIn",h:"Peak in/out",f:f=>`${fmtBps(f.peakIn)} / ${fmtBps(f.peakOut)}`},
+    {k:"bytesIn",h:"Total in/out",f:f=>`${fmtBytes(f.bytesIn)} / ${fmtBytes(f.bytesOut)}`, sv:f=>f.bytesIn+f.bytesOut},
+    {k:"first",h:"Connected",f:f=>fmtDur((Date.now()-f.first)/1000), sv:f=>-f.first},
+    {k:"last",h:"Last packet",f:f=>ago(f.last)},
+    {k:"upPort",h:"Local port",cls:"mono"},
+    {k:"act",h:"",f:f=>f.closed?"":`<button class="b sm" data-fa="drop" data-k="${esc(f.key)}">Drop</button> <button class="b sm danger" data-fa="block" data-k="${esc(f.key)}">Block…</button>`}
+  ], rows, {sort:"bpsIn", asc:false, empty: r.active ? "No active connections" : "Relay is not active", rerender: renderRelay});
+  $("#blockedEps").innerHTML = r.blockedEndpoints.length ? r.blockedEndpoints.map(b=>`<div class="row" style="justify-content:space-between;padding:3px 0"><span class="mono">${esc(b.key)}</span><span class="muted">until ${fmtDate(b.until)}</span><button class="b sm" data-fa="unblock" data-k="${esc(b.key)}">Unblock</button></div>`).join("") : '<span class="muted">None</span>';
+}
+async function onFlowAction(e){
+  const b = e.target.closest("button[data-fa]"); if(!b) return;
+  const a = b.dataset.fa, key = b.dataset.k; let minutes = 0;
+  if(a==="block"){ const v = prompt(`Block ${key} for how many minutes? (0 = until the manager restarts)`, "60"); if(v===null) return; minutes = +v||0; }
+  if(a==="drop" && !confirm(`Drop ${key}? If the game keeps sending, it reconnects as a new connection.`)) return;
+  await act("/api/relay/action", {action:a, key, minutes}, a==="drop"?"Dropped":a==="block"?"Blocked":"Unblocked"); pollRelay();
+}
+$("#tblFlows").onclick = onFlowAction; $("#blockedEps").onclick = onFlowAction;
+$("#dropAll").onclick = () => { if(confirm("Drop every connection? All players will be disconnected and will have to rejoin.")) act("/api/relay/action",{action:"dropall"},"All connections dropped"); };
+["#ffText","#ffMin","#ffPps","#ffTunnel","#ffDirect","#ffNoPlayer","#ffClosed"].forEach(s=>$(s).addEventListener("input", renderRelay));
+onTab.traffic = () => { pollRelay(); loadConfig(); };
+
+// ---------- manager config (settings + relay protection)
+let CFG = null;
+const RELAY_FIELDS = [
+  ["RelayLocked","bool","Lock server (refuse new connections)","Players already connected stay on"],
+  ["FloodPps","int","Flood alert threshold (packets/s from one connection)","0 = off. Normal MX Bikes clients send roughly 20–60 packets/s"],
+  ["FloodAutoBlock","bool","Auto-block flooding connections for 10 min",""],
+  ["MaxFlows","int","Max simultaneous connections","0 = unlimited"],
+  ["MaxFlowsPerIp","int","Max connections per IP (direct traffic only)","0 = unlimited. Doesn't apply to playit/loopback traffic"],
+  ["FlowIdleSec","int","Close idle connections after (seconds)",""],
+  ["RelayAllowOnly","bool","Allow list only (direct traffic)","Only IPs in the Allowed list may connect. Loopback/playit must be listed too if enabled"],
+];
+const SET_FIELDS = [
+  ["ServerDir","text","Server folder",""],["ServerExe","text","Server executable",""],
+  ["PublicPort","int","Public UDP port (what playit forwards to)",""],["RelayEnabled","bool","Traffic relay (monitor + control connections)","Restart the server after changing"],
+  ["InternalPort","int","Game's internal UDP port (relay mode)","Must differ from the public port"],
+  ["AutoStartServer","bool","Start the server when the manager opens",""],["AutoPortMap","bool","Open the server ports on the router automatically (UPnP)","Lets players join from the in-game server list without touching router settings"],["AutoRestart","bool","Restart the server automatically if it crashes",""],
+  ["ScheduledRestartHours","int","Scheduled restart every N hours (only when empty)","0 = off"],
+  ["KickCmd","text","Kick command","Confirmed: !kick {name}. Uses the player's name, not their number"],["BanCmd","text","Ban command","Confirmed: !eject {name}. Bans until the server restarts; the blacklist makes it permanent"],
+  ["DefaultAdmin","text","Admin name for console commands","Used for !warn, !tempban and !permban typed in the Console tab. The UI asks for a name each time"],
+  ["KickAnnounce","text","Kick chat message","{name} {admin} {reason}. A | starts a new chat line"],
+  ["BanAnnounce","text","Ban chat message (when the ban happens)","{name} {admin} {reason} {type} {length} {expires}. A | starts a new chat line"],
+  ["AlwaysAnnounceBans","bool","Always show bans in chat","The game's own disconnect screen only says \"Banned / By admin\", so this is how the player sees why"],
+  ["PunishDelaySec","int","Seconds between the chat notice and the kick/ban","Gives the player time to read it. 0 = instant"],
+  ["BanNoticeOnJoin","bool","Tell banned players why when they try to rejoin","On: they get in for a few seconds, chat shows the reason, admin and expiry, then they're removed. Off: the game refuses them with its own \"Banned\" screen (no reason shown)"],
+  ["BanJoinMessage","text","Rejoin ban message","{name} {admin} {reason} {type} {length} {expires}. A | starts a new chat line"],
+  ["BanNoticeDelaySec","int","Seconds to wait before the message","Lets their game finish loading. Removing someone mid-load can leave their game stuck"],
+  ["BanNoticeSeconds","int","Seconds to read it before removal",""],
+  ["BanNoticeRepeatSec","int","Repeat the message every (seconds)","0 = send it once"],
+  ["PermExpiresText","text","Expiry shown for permanent bans",""],
+  ["BanAlsoBlacklist","bool","Ban also adds GUID to the blacklist file",""],
+  ["WhitelistFile","text","Whitelist file name","In the server folder"],["BlacklistFile","text","Blacklist file name","In the server folder"],
+  ["WhitelistReloadCmd","text","Whitelist reload command",""],["BlacklistReloadCmd","text","Blacklist reload command",""],
+  ["ModsDir","text","Mods folder (for the track list)",""],
+  ["AlertKeywords","list","Alert keywords (comma separated)","An event is raised when any console line contains one"],
+  ["TrackRaceStats","bool","Track race stats","Turns on the game's results export (server.ini) and records lap times, bikes and results per player"],
+  ["DebugLogging","bool","Debug logging","Writes detailed internals to debug-DATE.log and the manager window"],
+  ["LogRetentionDays","int","Delete log files older than (days)","0 = keep forever"],
+  ["OpenBrowser","bool","Open this UI when the manager starts",""],["PlayitLog","text","playit log file",""],
+];
+function fieldHtml(prefix, [k,type,label,hint], val){
+  const id = prefix+k;
+  if(type==="bool") return `<label class="field"><span>${label}</span><select id="${id}"><option value="true" ${val?"selected":""}>On</option><option value="false" ${!val?"selected":""}>Off</option></select>${hint?`<span class="hint">${hint}</span>`:""}</label>`;
+  const v = type==="list" ? (val||[]).join(", ") : (val ?? "");
+  return `<label class="field"><span>${label}</span><input id="${id}" type="${type==="int"?"number":"text"}" value="${esc(v)}">${hint?`<span class="hint">${hint}</span>`:""}</label>`;
+}
+function readField(prefix, [k,type]){ const el=$("#"+prefix+k); if(!el) return undefined; if(type==="bool") return el.value==="true"; if(type==="int") return parseInt(el.value)||0; if(type==="list") return el.value.split(",").map(s=>s.trim()).filter(Boolean); return el.value; }
+async function loadConfig(){
+  CFG = await api("/api/config");
+  $("#relayForm").innerHTML = RELAY_FIELDS.map(f=>fieldHtml("rf_",f,CFG[f[0]])).join("");
+  $("#setForm").innerHTML = SET_FIELDS.map(f=>fieldHtml("sf_",f,CFG[f[0]])).join("");
+  $("#relayBlocked").value = (CFG.RelayBlocked||[]).join("\n"); $("#relayAllowed").value = (CFG.RelayAllowed||[]).join("\n");
+  $("#sPub").textContent = CFG.PublicPort; $("#sInt").textContent = CFG.InternalPort;
+}
+async function saveConfig(mut, msg){
+  const c = JSON.parse(JSON.stringify(CFG)); mut(c);
+  const r = await act("/api/config", c, msg);
+  if(r && r.ok){ if(r.restartServer && confirm("Port/relay settings changed. Restart the server now so it uses the new game port?")) act("/api/server/restart",{}, "Restarting…"); await loadConfig(); }
+}
+$("#relaySave").onclick = () => saveConfig(c => RELAY_FIELDS.forEach(f=>c[f[0]]=readField("rf_",f)), "Protection settings saved");
+$("#relayRulesSave").onclick = () => saveConfig(c => { c.RelayBlocked = $("#relayBlocked").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean); c.RelayAllowed = $("#relayAllowed").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean); }, "IP rules saved");
+$("#setSave").onclick = () => saveConfig(c => SET_FIELDS.forEach(f=>c[f[0]]=readField("sf_",f)), "Settings saved");
+$("#elevate").onclick = async () => { if(!confirm("Restart the manager as administrator? Windows will ask for permission. The relay restarts too, so connected players may lag for a moment.")) return; const r = await act("/api/manager/elevate",{}); if(r&&r.ok){ toast("Restarting as administrator… this page reconnects by itself."); setTimeout(()=>location.reload(), 6000); } };
+onTab.settings = () => { loadConfig().then(loadLogKinds); $("#lgDir").textContent = ""; };
+
+// ---------- PC network
+let conns = [];
+async function pollConns(){ if($("#nfPause").checked) return; try{ conns = await api("/api/net/connections"); renderConns(); }catch{} }
+async function pollAdapters(){ try{ const a = await api("/api/net/adapters"); renderTable("tblAdapters", [
+  {k:"name",h:"Adapter",f:x=>`<b>${esc(x.name)}</b><div class="muted small">${esc(x.desc)}</div>`},{k:"type",h:"Type"},
+  {k:"rxBps",h:"Download",f:x=>fmtBps(x.rxBps)},{k:"txBps",h:"Upload",f:x=>fmtBps(x.txBps)},
+  {k:"rxTotal",h:"Total ↓/↑",f:x=>`${fmtBytes(x.rxTotal)} / ${fmtBytes(x.txTotal)}`},
+  {k:"speed",h:"Link",f:x=>x.speed>0?fmtBps(x.speed):"–"},
+  {k:"errorsIn",h:"Errors/discards",f:x=>`${x.errorsIn+x.errorsOut} / ${x.discardsIn}`, sv:x=>x.errorsIn+x.errorsOut+x.discardsIn},
+  {k:"addrs",h:"Addresses",cls:"mono",f:x=>esc(x.addrs.join(", "))}], a, {rerender: pollAdapters}); }catch{} }
+const GAMEPROCS = /^(mxbikes|playit|playitd|playit-gui|MxbManager)$/i;
+const isLoop = a => a==="127.0.0.1" || a==="::1" || a==="0.0.0.0" || a==="::" || a.startsWith("127.");
+function renderConns(){
+  const procs = [...new Set(conns.map(c=>c.proc))].sort((a,b)=>a.localeCompare(b));
+  const sel = $("#nfProc"), cur = sel.value; sel.innerHTML = '<option value="">All processes</option>' + procs.map(p=>`<option ${p===cur?"selected":""}>${esc(p)}</option>`).join("");
+  const m = textMatcher($("#nfText").value), pr = $("#nfProto").value, stt = $("#nfState").value, pc = sel.value;
+  const rows = conns.filter(c => m(`${c.local}:${c.lport} ${c.remote}:${c.rport} ${c.proc} ${c.pid}`) && (!pr || c.proto.startsWith(pr)) && (!stt || c.state===stt) && (!pc || c.proc===pc) && (!$("#nfGame").checked || GAMEPROCS.test(c.proc)) && (!$("#nfNoLoop").checked || !(isLoop(c.local) && (c.remote==="" || isLoop(c.remote))) ) && (!$("#nfRemote").checked || (c.remote && !isLoop(c.remote) && c.remote!=="0.0.0.0" && c.remote!=="::")));
+  $("#connCount").textContent = `${rows.length} shown of ${conns.length}`;
+  renderTable("tblConns", [
+    {k:"proto",h:"Proto"},{k:"proc",h:"Process",f:c=>`<b>${esc(c.proc)}</b> <span class="muted">${c.pid}</span>`},
+    {k:"local",h:"Local",cls:"mono",f:c=>`${esc(c.local)}:${c.lport}`},{k:"remote",h:"Remote",cls:"mono",f:c=>c.remote?`${esc(c.remote)}:${c.rport}`:'<span class="muted">–</span>'},
+    {k:"state",h:"State",f:c=>c.state?`<span class="tag ${c.state==="ESTABLISHED"?"join":c.state==="LISTEN"?"session":""}">${c.state}</span>`:""},
+    {k:"act",h:"",f:c=>{ let h=""; if(c.proto==="TCP" && c.state==="ESTABLISHED") h+=`<button class="b sm" data-ca="close" data-l="${esc(c.local)}" data-lp="${c.lport}" data-r="${esc(c.remote)}" data-rp="${c.rport}">Close</button> `; if(c.remote && !isLoop(c.remote) && c.remote!=="0.0.0.0" && c.remote!=="::") h+=`<button class="b sm danger" data-ca="fw" data-r="${esc(c.remote)}">Firewall block</button>`; return h; }}
+  ], rows, {sort:"proc", asc:true, rerender: renderConns});
+  const by = {}; conns.forEach(c => { const o = by[c.proc] || (by[c.proc] = {proc:c.proc, tcp:0, est:0, listen:0, udp:0, remotes:new Set()}); if(c.proto.startsWith("TCP")){ o.tcp++; if(c.state==="ESTABLISHED") o.est++; if(c.state==="LISTEN") o.listen++; } else o.udp++; if(c.remote && !isLoop(c.remote) && c.remote!=="0.0.0.0" && c.remote!=="::") o.remotes.add(c.remote); });
+  renderTable("tblByProc", [{k:"proc",h:"Process",f:o=>`<b>${esc(o.proc)}</b>`},{k:"est",h:"TCP established"},{k:"listen",h:"TCP listening"},{k:"tcp",h:"TCP total"},{k:"udp",h:"UDP sockets"},{k:"rc",h:"Remote hosts",f:o=>o.remotes.size, sv:o=>o.remotes.size}], Object.values(by), {sort:"est", asc:false, rerender: renderConns});
+}
+$("#tblConns").onclick = async e => { const b=e.target.closest("button[data-ca]"); if(!b) return;
+  if(b.dataset.ca==="close"){ if(confirm(`Close TCP connection to ${b.dataset.r}:${b.dataset.rp}?`)) { await act("/api/net/closetcp",{local:b.dataset.l,lport:+b.dataset.lp,remote:b.dataset.r,rport:+b.dataset.rp},"Connection closed"); pollConns(); } }
+  else { const note = prompt(`Block ${b.dataset.r} in Windows Firewall (in and out)?\nOptional note:`, ""); if(note!==null){ await act("/api/firewall/add",{ip:b.dataset.r, note},"Blocked in firewall"); loadFw(); } } };
+["#nfText","#nfProto","#nfState","#nfProc","#nfGame","#nfNoLoop","#nfRemote"].forEach(s=>$(s).addEventListener("input", renderConns));
+onTab.net = () => { pollConns(); pollAdapters(); };
+
+// ---------- firewall
+let fw = null;
+async function loadFw(){ fw = await api("/api/firewall"); renderFw(); }
+function renderFw(){
+  if(!fw) return;
+  $("#fwAdminNote").innerHTML = fw.admin ? "" : `<div class="note warn">The manager isn't running as administrator, so Windows Firewall blocks can't be added or removed. <button class="b sm" onclick="$('#elevate').click()">Restart as administrator</button></div>`;
+  $("#fwAdd").disabled = !fw.admin;
+  const m = textMatcher($("#fwFilter").value);
+  renderTable("tblFw", [{k:"Ip",h:"IP / range",cls:"mono"},{k:"Note",h:"Note"},{k:"Added",h:"Added",f:r=>fmtDate(r.Added)},{k:"act",h:"",f:r=>`<button class="b sm" data-ip="${esc(r.Ip)}" ${fw.admin?"":"disabled"}>Remove</button>`}], fw.rules.filter(r=>m(r.Ip+" "+r.Note)), {empty:"No firewall blocks", rerender: renderFw});
+}
+$("#fwAdd").onclick = async () => { const ip=$("#fwIp").value.trim(); if(!ip) return; const r = await act("/api/firewall/add",{ip, note:$("#fwNote").value},"Blocked "+ip); if(r&&r.ok){ $("#fwIp").value=$("#fwNote").value=""; } loadFw(); };
+$("#tblFw").onclick = async e => { const b=e.target.closest("button[data-ip]"); if(b && confirm("Remove firewall block for "+b.dataset.ip+"?")){ await act("/api/firewall/remove",{ip:b.dataset.ip},"Removed"); loadFw(); } };
+$("#fwVerify").onclick = async () => { const r = await api("/api/firewall/verify",{}); $("#fwVerifyOut").textContent = r.output || "No MXBMGR rules found in Windows Firewall."; };
+$("#fwFilter").addEventListener("input", renderFw);
+onTab.fw = loadFw;
+
+// ---------- server.ini
+// Fields marked v:true were confirmed against this server build; others come from the game's setting names.
+const INI_SCHEMA = [
+  {sec:"connection", title:"Connection", fields:[
+    {k:"name",label:"Server name",v:1},{k:"password",label:"Join password",v:1,hint:"Empty = public"},{k:"admin_password",label:"Admin password",v:1,hint:"Lets players log in as admin in game chat"},
+    {k:"maxclient",label:"Max players",type:"int",v:1,def:20},{k:"bandwidth",label:"Bandwidth",type:"select",v:1,def:"2",opts:[["0","Very low"],["1","Low"],["2","Medium"],["3","High"],["4","Very high"]]},
+    {k:"max_ping",label:"Max ping (ms)",type:"int",v:1,hint:"0 or empty = no limit"},{k:"location",label:"Location",v:1},
+    {k:"polls_disable",label:"Disable polls",type:"bool"},
+    {k:"blacklist",label:"Blacklist file",hint:"Must be set for permanent bans, e.g. blacklist.txt. The Ban button adds it automatically"},
+    {k:"whitelist",label:"Whitelist file",hint:"If set, ONLY players in this file can join"}]},
+  {sec:"event", title:"Event", fields:[
+    {k:"name",label:"Event name",v:1},{k:"track",label:"Track",type:"track",v:1},{k:"track_layout",label:"Track layout"},
+    {k:"category",label:"Category",v:1,hint:"e.g. MX1, MX2, Open; leave empty for Open"},{k:"allowed_bikes",label:"Allowed bikes",hint:"Slash-separated bike ids"},
+    {k:"tracks_shuffle",label:"Shuffle track list",type:"select",opts:[["0","No"],["1","Shuffle at start"],["2","Shuffle at end"]]}]},
+  {sec:"race", title:"Sessions & race format", fields:[
+    {k:"practice_length",label:"Practice (min)",type:"int",v:1,def:20},{k:"prequalify_length",label:"Pre-qualify (min)",type:"int",def:20},
+    {k:"qualifypractice_length",label:"Qualify practice (min)",type:"int"},{k:"warmup_length",label:"Warmup (min)",type:"int",def:20},
+    {k:"race_length_format",label:"Race length format",type:"select",v:1,opts:[["0","Minutes + extra laps"],["1","Minutes + 1 lap"],["2","Fixed laps"]]},
+    {k:"race_laps",label:"Race laps",type:"int",v:1},{k:"race_minutes",label:"Race minutes",type:"int"},{k:"race_extralaps",label:"Extra laps",type:"int"},
+    {k:"open_practice",label:"Open practice",type:"bool"},{k:"quick_race",label:"Quick race",type:"bool"},{k:"sighting_lap",label:"Sighting lap",type:"bool"},
+    {k:"raceover_length",label:"Race-over length",type:"int"},{k:"restart_delay",label:"Auto restart delay",type:"int",hint:"0 = no automatic restart"}]},
+  {sec:"weather", title:"Weather", fields:[
+    {k:"realistic",label:"Realistic weather",type:"bool",v:1,def:"1",hint:"Turn off to set the weather manually"},
+    {k:"conditions",label:"Conditions",type:"select",v:1,opts:[["0","Clear"],["1","Cloudy"],["2","Rain"]]},
+    {k:"temperature",label:"Air temperature (°C)",type:"int",v:1},{k:"wind_speed",label:"Wind speed",type:"int"},{k:"wind_direction",label:"Wind direction (°)",type:"int"}]},
+  {sec:"live", title:"Live timing", fields:[{k:"enable",label:"Enable live timing",type:"bool",v:1},{k:"port",label:"Live timing UDP port",type:"int",v:1,hint:"Default 54220. Needs its own playit tunnel if used remotely"}]},
+  {sec:"remote_admin", title:"Remote admin", fields:[{k:"enable",label:"Enable remote admin",type:"bool",v:1},{k:"port",label:"Remote admin UDP port",type:"int",v:1,hint:"Default 54230"}]},
+];
+let iniLines = [], tracks = [];
+function iniParse(text){ iniLines = text.replace(/\r/g,"").split("\n"); }
+function iniText(){ return iniLines.join("\r\n"); }
+function iniFind(sec, key){ let cur = null; for(let i=0;i<iniLines.length;i++){ const l=iniLines[i].trim(); const m=l.match(/^\[(.+)\]$/); if(m){ cur=m[1].trim().toLowerCase(); continue; } if(cur===sec){ const kv=l.match(/^([^=;#]+?)\s*=\s*(.*)$/); if(kv && kv[1].toLowerCase()===key) return {i, v:kv[2].replace(/\s*;.*$/,"")}; } } return null; }
+function iniGet(sec, key){ const f=iniFind(sec,key); return f?f.v:""; }
+function iniSet(sec, key, val){
+  const f = iniFind(sec,key);
+  if(val==="" || val==null){ if(f) iniLines.splice(f.i,1); return; }
+  if(f){ iniLines[f.i] = `${key}=${val}`; return; }
+  let s = iniLines.findIndex(l=>l.trim().toLowerCase()===`[${sec}]`);
+  if(s<0){ if(iniLines.length && iniLines[iniLines.length-1].trim()!=="") iniLines.push(""); iniLines.push(`[${sec}]`, `${key}=${val}`); return; }
+  let e = s+1; while(e<iniLines.length && !/^\s*\[/.test(iniLines[e])) e++;
+  while(e>s+1 && iniLines[e-1].trim()==="") e--;
+  iniLines.splice(e,0,`${key}=${val}`);
+}
+function renderIniForm(){
+  $("#iniForm").innerHTML = INI_SCHEMA.map(g => `<div class="card" style="margin-bottom:12px"><h3>${g.title} <span class="sub mono">[${g.sec}]</span></h3><div class="formgrid">` + g.fields.map(f => {
+    const id = `ini_${g.sec}_${f.k}`, val = iniGet(g.sec, f.k), unv = f.v ? "" : '<span class="unv">unverified</span>';
+    const ph = f.def!==undefined ? `placeholder="default ${esc(f.def)}"` : 'placeholder="default"';
+    let input;
+    if(f.type==="bool") input = `<select id="${id}"><option value="">(default)</option><option value="1" ${val==="1"?"selected":""}>On</option><option value="0" ${val==="0"?"selected":""}>Off</option></select>`;
+    else if(f.type==="select") input = `<select id="${id}"><option value="">(default)</option>${f.opts.map(([v,l])=>`<option value="${v}" ${val===v?"selected":""}>${l}</option>`).join("")}</select>`;
+    else if(f.type==="track") input = `<input id="${id}" value="${esc(val)}" placeholder="default (Dreamland MX)" autocomplete="off"><input id="trackSearch" placeholder="Search ${tracks.length} installed tracks…" style="margin-top:6px"><div class="trackpick" id="trackPick"></div>`;
+    else input = `<input id="${id}" type="${f.type==="int"?"number":"text"}" value="${esc(val)}" ${ph}>`;
+    return `<label class="field" ${f.type==="track"?'style="grid-column:span 2"':""}><span>${f.label}${unv}</span>${input}${f.hint?`<span class="hint">${f.hint}</span>`:""}</label>`;
+  }).join("") + `</div></div>`).join("");
+  INI_SCHEMA.forEach(g => g.fields.forEach(f => { const el = $(`#ini_${g.sec}_${f.k}`); el.addEventListener("input", () => { iniSet(g.sec, f.k, el.value.trim()); $("#iniRaw").value = iniText(); if(f.type==="track") renderTracks(); }); }));
+  $("#trackSearch").addEventListener("input", renderTracks); renderTracks();
+}
+function renderTracks(){
+  const q = textMatcher($("#trackSearch")?.value), cur = ($("#ini_event_track")?.value||"").toLowerCase();
+  const rows = tracks.filter(t => q(`${t.id} ${t.name} ${t.type} ${t.file}`)).slice(0,400);
+  $("#trackPick").innerHTML = rows.map(t=>`<div data-id="${esc(t.id)}" class="${t.id.toLowerCase()===cur?"sel":""}"><span><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.id)}</span></span><span class="muted small">${esc(t.type||"")} ${t.source==="base"?"built-in":"mod"}${t.guessed?' <span class="unv" title="This mod is encrypted, so its id is guessed from the file name. Check the server console after restarting.">id from file name</span>':""}</span></div>`).join("") || '<div class="muted">No tracks match</div>';
+}
+$("#iniForm").addEventListener("click", e => { const d = e.target.closest("#trackPick div[data-id]"); if(!d) return; const el=$("#ini_event_track"); el.value=d.dataset.id; el.dispatchEvent(new Event("input")); });
+$("#iniRaw").addEventListener("input", () => { iniParse($("#iniRaw").value); clearTimeout(window._iniT); window._iniT = setTimeout(renderIniForm, 400); });
+async function loadIni(){
+  const [r, t] = await Promise.all([api("/api/ini"), tracks.length ? Promise.resolve(tracks) : api("/api/tracks")]);
+  tracks = t; iniParse(r.text || ""); $("#iniRaw").value = iniText();
+  $("#iniPath").textContent = r.path + (r.exists ? "" : " (doesn't exist yet, the server is using defaults)");
+  renderIniForm(); loadLists();
+}
+async function saveIni(restart){
+  const r = await act("/api/ini", {text: $("#iniRaw").value}, "server.ini saved");
+  if(r && r.ok && restart) act("/api/server/restart", {}, "Restarting server…");
+}
+$("#iniSave").onclick = () => saveIni(false);
+$("#iniSaveRestart").onclick = () => { if(confirm("Save server.ini and restart the server? Players will be disconnected.")) saveIni(true); };
+$("#iniReload").onclick = loadIni;
+$("#wlSave").onclick = async () => { await act("/api/lists", {name:"whitelist", text:$("#wlText").value}, "Whitelist saved"); loadLists(); };
+$("#blSave").onclick = async () => { await act("/api/lists", {name:"blacklist", text:$("#blText").value}, "Blacklist saved"); loadLists(); };
+onTab.config = loadIni;
+
+// ---------- playit
+let pyLines = [];
+async function pollPlayit(){ try{ playitS = await api("/api/playit"); if(S) renderHeader(); if(curTab==="playit") renderPlayit(); }catch{} }
+function renderPlayit(){
+  const p = playitS; if(!p) return;
+  const off = Math.abs(p.clockOffsetMs);
+  $("#playitInfo").innerHTML = [
+    ["Processes", p.processes.length ? p.processes.map(x=>`${x.name} (pid ${x.pid}, ${fmtBytes(x.mem)})`).join("<br>") : '<span class="bad">Not running</span>'],
+    ["Windows service", esc(p.service)],["Tunnels", p.tunnels ?? "–"],
+    ["Last status", esc(p.lastConnected||"–")],["Last error", p.lastError?`<span class="bad">${esc(p.lastError)}</span>`:"none recently"],
+    ["Clock offset", off>10000?`<span class="warn">${(p.clockOffsetMs/1000).toFixed(1)} s. Your PC clock is off; sync it in Windows Settings → Time &amp; language → Sync now</span>`:`${(p.clockOffsetMs/1000).toFixed(1)} s`],
+    ["Log file", `<span class="mono">${esc(p.logPath)}</span>`]].map(([k,v])=>`<div>${k}</div><div>${v}</div>`).join("");
+}
+async function loadPyLog(){ pyLines = await api("/api/playit/log"); renderPyLog(); }
+function renderPyLog(){
+  const m = textMatcher($("#pyText").value), lv = {ERROR:$("#pyErr").checked, WARN:$("#pyWarn").checked, INFO:$("#pyInfo").checked};
+  const rows = pyLines.filter(l => { const lvl = (l.match(/\s(ERROR|WARN|INFO|DEBUG|TRACE)\s/)||[])[1]; if(lvl && lv[lvl]===false) return false; if($("#pyNoClock").checked && l.includes("local timestamp")) return false; return m(l); });
+  const el = $("#pyLog"); el.innerHTML = rows.slice(-1500).map(l=>`<div class="${/ ERROR /.test(l)?"bad":/ WARN /.test(l)?"warn":""}">${esc(l)}</div>`).join("") || '<span class="muted">Nothing matches</span>'; el.scrollTop = el.scrollHeight;
+}
+["#pyText","#pyErr","#pyWarn","#pyInfo","#pyNoClock"].forEach(s=>$(s).addEventListener("input", renderPyLog));
+$("#pyRefresh").onclick = loadPyLog;
+onTab.playit = () => { renderPlayit(); loadPyLog(); };
+
+// ---------- events
+let events = [], lastEvId = 0, readEvId = +localStorage.getItem("readEv")||0;
+async function pollEvents(){
+  try{ const r = await api("/api/events?since="+lastEvId); if(r.length){ lastEvId = r[r.length-1].Id; events.push(...r); r.filter(e=>e.Level==="alert"||e.Level==="error").slice(-3).forEach(e=>toast(e.Msg,true)); if(curTab==="events") renderEvents(); }
+    if(lastEvId < readEvId) readEvId = 0;
+    const unread = events.filter(e=>e.Id>readEvId && (e.Level==="warn"||e.Level==="error"||e.Level==="alert")).length; const b=$("#evBadge"); b.style.display = unread?"":"none"; b.textContent = unread; }catch{}
+}
+function renderEvents(){
+  const cats = [...new Set(events.map(e=>e.Cat))].sort(); const sel=$("#efCat"), cur=sel.value; sel.innerHTML = '<option value="">All categories</option>'+cats.map(c=>`<option ${c===cur?"selected":""}>${esc(c)}</option>`).join("");
+  const lv = new Set($$(".efLvl").filter(c=>c.checked).map(c=>c.value)), m = textMatcher($("#efText").value);
+  const rows = events.filter(e => lv.has(e.Level) && (!sel.value || e.Cat===sel.value) && m(e.Msg+" "+e.Cat));
+  renderTable("tblEvents", [{k:"T",h:"Time",f:e=>fmtDate(e.T)},{k:"Level",h:"Level",f:e=>`<span class="tag ${e.Level}">${e.Level}</span>`},{k:"Cat",h:"Category"},{k:"Msg",h:"Message",f:e=>esc(e.Msg)}], rows, {sort:"T", asc:false, rerender: renderEvents});
+}
+$$(".efLvl").forEach(c=>c.addEventListener("input", renderEvents)); $("#efText").addEventListener("input", renderEvents); $("#efCat").addEventListener("input", renderEvents);
+$("#efMarkRead").onclick = () => { readEvId = lastEvId; localStorage.setItem("readEv", readEvId); pollEvents(); };
+let logFiles = [];
+async function loadLogs(){ const r = await api("/api/logs"); logFiles = r.files; $("#logDir").textContent = r.dir; renderLogs(); }
+function renderLogs(){ const m=textMatcher($("#lfText").value), k=$("#lfKind").value;
+  renderTable("tblLogs", [{k:"name",h:"File",f:r=>`<a href="/logs/${encodeURIComponent(r.name)}" target="_blank">${esc(r.name)}</a>`},{k:"size",h:"Size",f:r=>fmtBytes(r.size)},{k:"modified",h:"Last written",f:r=>fmtDate(r.modified)}],
+    logFiles.filter(r=>m(r.name) && (!k || r.name.startsWith(k+"-"))), {sort:"modified", asc:false, empty:"No log files yet", rerender: renderLogs}); }
+$("#lfText").addEventListener("input", renderLogs); $("#lfKind").addEventListener("input", renderLogs); $("#lfRefresh").onclick = loadLogs;
+onTab.events = () => { renderEvents(); $("#efMarkRead").click(); loadLogs(); };
+
+// ---------- results
+let results = [];
+async function loadResults(){ results = await api("/api/results"); renderResults(); }
+function renderResults(){ const m=textMatcher($("#rfText").value); renderTable("tblResults", [{k:"name",h:"File",f:r=>`<a href="/results/${encodeURIComponent(r.name)}" target="_blank">${esc(r.name)}</a>`},{k:"size",h:"Size",f:r=>fmtBytes(r.size)},{k:"modified",h:"Modified",f:r=>fmtDate(r.modified)}], results.filter(r=>m(r.name)), {sort:"modified", asc:false, empty:"No results exported yet", rerender: renderResults}); }
+$("#rfText").addEventListener("input", renderResults); $("#rfRefresh").onclick = loadResults;
+let boards = [], rsessions = [], statSum = null;
+async function loadStats(){
+  try{ [statSum, boards, rsessions] = await Promise.all([api("/api/stats/summary"), api("/api/stats/leaderboards"), api("/api/stats/sessions")]); }catch{ return; }
+  $("#rfDir").textContent = statSum.dir;
+  $("#statsNote").innerHTML = !statSum.enabled ? `<div class="note warn">Race stats are off. Turn on "Track race stats" in Settings.</div>`
+    : !statSum.export ? `<div class="note warn">The game's results export isn't on yet. The manager turns it on in server.ini when it starts; restart the server once so the game picks it up.</div>`
+    : statSum.entries ? "" : `<div class="note">Waiting for the first results. The game writes them at the end of each session (practice, qualifying, races), then lap times and results show up here and on each player's card.${statSum.lastError?` <span class="bad">Last problem: ${esc(statSum.lastError)}</span>`:""}</div>`;
+  const sel = $("#lbTrack"), cur = sel.value;
+  sel.innerHTML = boards.map(b=>`<option>${esc(b.track)}</option>`).join("");
+  if(cur && boards.some(b=>b.track===cur)) sel.value = cur;
+  renderBoards(); renderSessions();
+}
+function renderBoards(){
+  const m = textMatcher($("#lbText").value);
+  const rec = boards.map(b=>({track:b.track, ...b.laps[0]})).filter(r=>m(`${r.track} ${r.name} ${r.bike}`));
+  renderTable("tblRecords", [
+    {k:"track",h:"Track",f:r=>`<b>${esc(r.track)}</b>`},
+    {k:"ms",h:"Lap",f:r=>`<span class="mono">${esc(r.time)}</span>`},
+    {k:"name",h:"Rider",f:r=>r.guid?plink(r.guid,r.name):esc(r.name)},
+    {k:"bike",h:"Bike",f:r=>esc(r.bike||"–")},
+    {k:"t",h:"Set",f:r=>ago(r.t)}
+  ], rec, {sort:"track", asc:true, empty:"No lap times yet", rerender:renderBoards});
+  const b = boards.find(x=>x.track===$("#lbTrack").value) || boards[0];
+  $("#lbTrackName").textContent = b ? b.track : "";
+  renderTable("tblBoard", [
+    {k:"pos",h:"#",f:r=>r.pos},
+    {k:"name",h:"Rider",f:r=>r.guid?plink(r.guid,r.name):esc(r.name)},
+    {k:"ms",h:"Lap",f:r=>`<span class="mono">${esc(r.time)}</span>`},
+    {k:"gap",h:"Gap",f:r=>r.pos>1?`+${((r.ms-b.laps[0].ms)/1000).toFixed(3)}`:""},
+    {k:"bike",h:"Bike",f:r=>esc(r.bike||"–")},
+    {k:"t",h:"Set",f:r=>ago(r.t)}
+  ], b ? b.laps.map((x,i)=>({pos:i+1, ...x})) : [], {empty:"No lap times yet"});
+}
+function renderSessions(){
+  const m = textMatcher($("#rsText").value), racesOnly = $("#rsRaces").checked;
+  const list = rsessions.filter(s => (!racesOnly || /race/i.test(s.session)) && m(`${s.track} ${s.session} ${s.entries.map(e=>e.name).join(" ")}`)).slice(0,40);
+  $("#rsList").innerHTML = list.length ? list.map(s => `<details style="margin-bottom:6px"><summary><b>${esc(s.session)}</b> · ${esc(s.track)} · <span class="muted">${fmtDate(s.t)} · ${s.entries.length} riders · winner ${esc(s.entries[0]?.name||"–")}</span></summary>
+    <div class="tblwrap"><table>${"<tr><th>Pos</th><th>Rider</th><th>Bike</th><th>Best lap</th><th>Laps</th><th>Time</th><th>Gap</th></tr>"+s.entries.map(e=>`<tr><td>${e.pos}</td><td>${e.guid?plink(e.guid,e.name):esc(e.name)}</td><td>${esc(e.bike||"–")}</td><td class="mono">${esc(e.best)}</td><td>${e.laps||"–"}</td><td class="mono">${esc(e.total)}</td><td>${esc(e.gap||e.status||"")}</td></tr>`).join("")}</table></div></details>`).join("") : '<span class="muted">No sessions recorded yet</span>';
+}
+$("#lbText").addEventListener("input", renderBoards); $("#lbTrack").addEventListener("change", renderBoards);
+$("#rsText").addEventListener("input", renderSessions); $("#rsRaces").addEventListener("change", renderSessions);
+$("#rsImport").onclick = async () => { await act("/api/stats/import", {}, "Checked for new results"); loadStats(); loadResults(); };
+onTab.results = () => { loadResults(); loadStats(); };
+
+// ---------- discord
+let DCS = null;
+const DC_FIELDS = [
+  ["Enabled","bool","Run the Discord bot","Turns on by itself when you save a new token. Set to Off to take the bot offline."],
+  ["BotToken","secret","Bot token","Stored only on this PC, never shown again after saving"],
+  ["GuildId","text","Server (guild) ID","Slash commands are added to this Discord server"],
+  ["AdminRoleIds","list","Admin role IDs (comma separated)","/ban /unban /restart /console plus everything below"],
+  ["ModRoleIds","list","Moderator role IDs (comma separated)","/warn /unwarn /kick /tempban /punishments /say"],
+  ["PublicCommands","bool","Let everyone use /status /players /player /leaderboard /results","Off = moderators and admins only"],
+  ["ShowPresence","bool","Show player count as the bot's status","e.g. \"Watching 3 riders · Dreamland\""],
+];
+function dcFieldHtml([k,type,label,hint], val){
+  if(type==="secret") return `<label class="field"><span>${label}</span><input id="dc_${k}" type="password" autocomplete="off" placeholder="${val?"saved - type a new one to replace it":"paste your bot token"}" value=""><span class="hint">${hint}</span></label>`;
+  return fieldHtml("dc_", [k,type,label,hint], val);
+}
+function routeRows(id, list, isHook){
+  const cats = DCS ? DCS.categories : [];
+  $("#"+id).innerHTML = list.length ? list.map((r,i)=>`<div class="card" style="margin-bottom:8px;padding:10px" data-i="${i}">
+    <div class="row"><label class="chk"><input type="checkbox" data-f="Enabled" ${r.Enabled?"checked":""}>On</label>
+      <input data-f="Name" placeholder="Label (e.g. Staff log)" value="${esc(r.Name)}" style="width:170px">
+      <input data-f="Target" placeholder="${isHook?"https://discord.com/api/webhooks/…":"Channel ID"}" value="${esc(r.Target)}" style="flex:1;min-width:220px" class="mono">
+      <button class="b sm danger" data-del="1">Remove</button></div>
+    <div class="row" style="margin-top:6px">${[["all","Everything"]].concat(cats.map(c=>[c.id,c.id])).map(([c,n])=>`<label class="chk" title="${esc((cats.find(x=>x.id===c)||{}).about||"All categories")}"><input type="checkbox" data-cat="${c}" ${r.Categories.includes(c)?"checked":""}>${n}</label>`).join("")}</div></div>`).join("")
+    : `<span class="muted small">None yet</span>`;
+}
+function readRoutes(id){
+  return $$("#"+id+" [data-i]").map(el => ({Enabled: el.querySelector('[data-f="Enabled"]').checked, Name: el.querySelector('[data-f="Name"]').value.trim(), Target: el.querySelector('[data-f="Target"]').value.trim(), Categories: Array.from(el.querySelectorAll("[data-cat]")).filter(c=>c.checked).map(c=>c.dataset.cat)}));
+}
+function dcCollect(){ const d = CFG.Discord; d.Channels = readRoutes("dcChannels"); d.Webhooks = readRoutes("dcWebhooks"); return d; }
+async function loadDiscord(){
+  if(!CFG) await loadConfig();
+  try{ DCS = await api("/api/discord/status"); }catch{ return; }
+  const d = CFG.Discord;
+  const card = (k,v,s,cls="") => `<div class="card stat"><div class="k">${k}</div><div class="v ${cls}" style="font-size:16px">${v}</div><div class="s">${s||"&nbsp;"}</div></div>`;
+  $("#dcCards").innerHTML = card("Bot", !DCS.enabled ? "Off" : DCS.connected ? "Connected" : "Not connected", DCS.connected ? esc(DCS.bot)+" · online "+ago(DCS.since).replace(/ ago$/,"")+(DCS.lastCommand?" · last command "+ago(DCS.lastCommand):"") : esc(DCS.error||(DCS.hasToken?"connecting…":"no token yet")), DCS.connected?"good":DCS.enabled?"bad":"")
+    + card("Slash commands", DCS.commands||"–", DCS.commandsAt ? "added "+ago(DCS.commandsAt) : "added when the bot connects")
+    + card("Log channels", d.Channels.filter(c=>c.Enabled).length, "via the bot")
+    + card("Webhooks", d.Webhooks.filter(c=>c.Enabled).length, "no bot needed");
+  if(!$("#dcForm").dataset.done){ $("#dcForm").innerHTML = DC_FIELDS.map(f=>dcFieldHtml(f, d[f[0]])).join(""); $("#dcForm").dataset.done = 1; routeRows("dcChannels", d.Channels, false); routeRows("dcWebhooks", d.Webhooks, true); }
+  const inv = $("#dcInvite"); if(DCS.invite){ inv.href = DCS.invite; inv.style.display = ""; } else inv.style.display = "none";
+}
+async function saveDiscord(){
+  const d = dcCollect();
+  DC_FIELDS.forEach(f => { if(f[1]==="secret"){ const v=$("#dc_"+f[0]).value.trim(); d[f[0]] = v || "•••• keep"; } else d[f[0]] = readField("dc_", f); });
+  const bad = d.Webhooks.find(w=>w.Target && !/^https:\/\/(ptb\.|canary\.)?(discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(w.Target));
+  if(bad){ toast(`"${bad.Name||bad.Target}" isn't a Discord webhook URL`, true); return; }
+  const badC = d.Channels.find(c=>c.Target && !/^\d{15,22}$/.test(c.Target)); if(badC){ toast(`Channel ID "${badC.Target}" should be a long number`, true); return; }
+  await saveConfig(c => { c.Discord = d; }, "Discord settings saved");   // the manager (re)connects the bot by itself
+  delete $("#dcForm").dataset.done;
+  setTimeout(loadDiscord, 1000); setTimeout(loadDiscord, 4000);
+}
+$("#dcSave").onclick = saveDiscord; $("#dcSave2").onclick = saveDiscord;
+$("#dcRegister").onclick = async () => { await act("/api/discord/test", {target:"commands"}, "Slash commands added"); loadDiscord(); };
+$("#dcTestChannels").onclick = () => act("/api/discord/test", {target:"channels"}, "Test message sent - check your channels");
+$("#dcTestHooks").onclick = () => act("/api/discord/test", {target:"webhooks"}, "Test message sent - check your channels");
+$("#dcAddChannel").onclick = () => { const d = dcCollect(); d.Channels.push({Enabled:true, Name:"", Target:"", Categories:["punishments"]}); routeRows("dcChannels", d.Channels, false); };
+$("#dcAddHook").onclick = () => { const d = dcCollect(); d.Webhooks.push({Enabled:true, Name:"", Target:"", Categories:["joins","punishments"]}); routeRows("dcWebhooks", d.Webhooks, true); };
+["#dcChannels","#dcWebhooks"].forEach(s => $(s).addEventListener("click", e => { const b = e.target.closest("[data-del]"); if(!b) return; const d = dcCollect(); const i = +b.closest("[data-i]").dataset.i; const isHook = s==="#dcWebhooks"; (isHook?d.Webhooks:d.Channels).splice(i,1); routeRows(s.slice(1), isHook?d.Webhooks:d.Channels, isHook); }));
+onTab.discord = loadDiscord;
+
+// ---- router ports (UPnP) status on the dashboard
+async function loadPortMap(){
+  let s; try{ s = await api("/api/portmap/status"); }catch{ return; }
+  const icon = {ok:"✅", partial:"⚠️", failed:"⚠️", off:"⏸️", starting:"⏳"}[s.state] || "";
+  const cls = s.state==="ok" ? "good" : s.state==="starting"||s.state==="off" ? "" : "warn";
+  const list = s.state==="ok" ? `<b>In-game server list:</b> works. Players can click your server in the list.`
+    : `<b>In-game server list:</b> players who click your server there probably can't get in. Give them your playit address instead.`;
+  $("#pmBody").innerHTML = `<div class="${cls}" style="font-weight:600">${icon} ${esc(s.message||"")}</div>
+    <div style="margin-top:6px">${list}<br><b>playit address:</b> always works (set up once on playit.gg, tunnel UDP → 127.0.0.1:${esc(String(CFG?.PublicPort||54211))}).</div>
+    <div class="muted" style="margin-top:4px">${s.router?esc(s.router)+" · ":""}${s.externalIp?"your internet address "+esc(s.externalIp)+" · ":""}${s.lanIp?"this PC "+esc(s.lanIp):""}</div>`;
+  $("#pmWhen").textContent = s.checkedAt ? "checked "+ago(s.checkedAt) : "";
+  if(PMSTATE !== s.state){ PMSTATE = s.state; if(typeof joinMessage==="function" && $("#jMsg")) $("#jMsg").textContent = joinMessage(); }
+}
+$("#pmRetry").onclick = async () => { await act("/api/portmap/retry", {}, "Checking your router…"); setTimeout(loadPortMap, 6000); };
+// ---- player join kit
+let JOINIP = null, PMSTATE = null;
+function joinParts(){ const a = (CFG?.PlayitAddress||"").trim(); const i = a.lastIndexOf(":"); return i>0 ? {host:a.slice(0,i), port:a.slice(i+1)} : null; }
+function joinName(){ return (CFG?.JoinName||"").trim() || "the MX Bikes server"; }
+function joinMessage(){
+  const j = joinParts(), n = joinName(), lines = [];
+  lines.push(`How to join ${n}:`, "");
+  if(PMSTATE==="ok") lines.push(`• Easiest: open MX Bikes, go to the online server list, find "${n}" and join.`, "");
+  if(j){
+    lines.push(`• ${PMSTATE==="ok"?"Or":"Easiest"}: close MX Bikes, then double-click the "Join ${n}.bat" file I sent. If Steam asks about launch options, click OK.`);
+    lines.push(`• By hand: in Steam, right-click MX Bikes → Properties → General → Launch options, paste:`);
+    lines.push(`      -directconnect ${JOINIP||j.host}:${j.port}`);
+    lines.push(`  then start MX Bikes. (Delete it again afterwards, or the game will always try to join this server.)`);
+  } else if(PMSTATE!=="ok") lines.push("• (The host hasn't added a playit address yet.)");
+  lines.push("", "You need:", "• MX Bikes on Steam, kept up to date (the server and your game must be the same version).", "• Any custom tracks or bikes the server is using, installed in your MX Bikes mods folder.");
+  const note = (CFG?.JoinNote||"").trim(); if(note) lines.push("", note);
+  return lines.join("\n");
+}
+function joinBat(){
+  const j = joinParts(), n = joinName().replace(/[%"^&|<>!]/g,"");
+  return ["@echo off", `title Join ${n}`,
+    `rem Joins the MX Bikes server "${n}". MX Bikes has no "join by address" button, so this starts`,
+    "rem MX Bikes from Steam with the official -directconnect option (see forum.mx-bikes.com, \"Direct connection\").",
+    "rem It only looks up the server's address and starts the game - nothing is installed or changed.",
+    `set "HOST=${j.host}"`, `set "PORT=${j.port}"`, "echo.", `echo   Joining ${n} ...`, "echo.",
+    "echo   - Close MX Bikes first if it's already open.", "echo   - If Steam asks about launching with extra options, click OK.", "echo.",
+    "set \"IP=\"",
+    "for /f \"delims=\" %%i in ('powershell -NoProfile -Command \"try { ([Net.Dns]::GetHostAddresses('%HOST%').Where({$_.AddressFamily -eq 'InterNetwork'}))[0].IPAddressToString } catch {}\"') do set \"IP=%%i\"",
+    "if \"%IP%\"==\"\" (", "  echo   Couldn't find the server address %HOST%. Check your internet connection and try again.", "  echo.", "  pause", "  exit /b 1", ")",
+    "echo   Server: %IP%:%PORT%", "echo.",
+    "echo   If MX Bikes doesn't start: in Steam right-click MX Bikes, Properties, Launch options, and paste:",
+    "echo   -directconnect %IP%:%PORT%",
+    "start \"\" \"steam://run/655500//-directconnect%%20%IP%:%PORT%/\"",
+    "timeout /t 20 >nul", ""].join("\r\n");
+}
+async function loadJoin(){
+  if(!CFG) await loadConfig();
+  if(document.activeElement?.closest?.("#joinCard")) return;   // don't overwrite while typing
+  $("#jName").value = CFG.JoinName||""; $("#jAddr").value = CFG.PlayitAddress||""; $("#jNote").value = CFG.JoinNote||"";
+  JOINIP = null;
+  if(joinParts()){ try{ const r = await api("/api/join/resolve"); JOINIP = r.ip||null; $("#jInfo").textContent = r.ok ? "playit address = "+r.ip+":"+r.port : (r.error||""); }catch{} }
+  else $("#jInfo").textContent = "Add your playit address to make the join file.";
+  $("#jMsg").textContent = joinMessage();
+}
+$("#jSave").onclick = async () => {
+  const a = $("#jAddr").value.trim();
+  if(a && !/^[A-Za-z0-9.-]+:\d{1,5}$/.test(a)){ toast("The playit address should look like name.gl.at.ply.gg:12345", true); return; }
+  await saveConfig(c => { c.JoinName = $("#jName").value.trim(); c.PlayitAddress = a; c.JoinNote = $("#jNote").value.trim(); }, "Saved");
+  $("#jName").blur(); $("#jAddr").blur(); $("#jNote").blur(); loadJoin();
+};
+$("#jBat").onclick = () => {
+  if(!joinParts()){ toast("Add and save your playit address first", true); return; }
+  const blob = new Blob([joinBat()], {type:"application/octet-stream"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Join "+joinName().replace(/[\\/:*?"<>|]/g,"")+".bat"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+};
+$("#jCopy").onclick = async () => { try{ await navigator.clipboard.writeText(joinMessage()); toast("Message copied. Paste it in Discord with the join file."); }catch{ toast("Couldn't copy. Select the text below and copy it.", true); } };
+setTimeout(loadJoin, 1800);
+setTimeout(loadPortMap, 1500); setInterval(() => { if(curTab==="dash" && document.visibilityState==="visible") loadPortMap(); }, 30000);
+setInterval(() => { if(curTab==="discord" && document.visibilityState==="visible") api("/api/discord/status").then(s=>{ DCS=s; const c=$("#dcCards .card .v"); if(c){ c.textContent = !s.enabled?"Off":s.connected?"Connected":"Not connected"; c.className="v "+(s.connected?"good":s.enabled?"bad":""); } }).catch(()=>{}); }, 10000);
+
+// ---------- settings: logging + stored data
+let logKinds = [];
+async function loadLogKinds(){
+  try{ logKinds = await api("/api/logs/kinds"); }catch{ return; }
+  renderTable("tblLogKinds", [
+    {k:"enabled",h:"Save",f:l=>`<input type="checkbox" class="lgOn" data-k="${l.kind}" ${!((CFG&&CFG.LogDisabled)||[]).includes(l.kind)?"checked":""}>`},
+    {k:"kind",h:"Log",f:l=>`<b>${esc(l.kind)}</b>`},
+    {k:"about",h:"What's in it",f:l=>esc(l.about)+(l.kind==="debug"?' <span class="muted small">(also needs "Debug logging" on above)</span>':"")},
+    {k:"files",h:"Files",f:l=>l.files},
+    {k:"bytes",h:"Size",f:l=>fmtBytes(l.bytes)},
+    {k:"act",h:"",f:l=>l.files?`<button class="b sm danger" data-lgdel="${l.kind}">Delete files</button>`:""}
+  ], logKinds, {empty:"–"});
+  const DATA = [["console","Console history","The console lines shown in the Console tab (saved log files are separate)"],["events","Events list","The Events tab list"],["players","Player history","Everyone who's joined, except players who are currently banned"],["sessions","Sessions & play time","Join/leave history and play time for every player"],["punishments","Punishment history","Past warnings, kicks and bans (active bans stay)"],["notes","Player notes","Every note you've written on players"],["races","Race stats","Lap times, results and leaderboards"]];
+  renderTable("tblData", [{k:"n",h:"Data",f:d=>`<b>${d[1]}</b>`},{k:"a",h:"",f:d=>`<span class="muted small">${d[2]}</span>`},{k:"x",h:"",f:d=>`<button class="b sm danger" data-clr="${d[0]}">Clear</button>`}], DATA);
+}
+$("#tblLogKinds").addEventListener("click", async e => { const b = e.target.closest("[data-lgdel]"); if(!b) return; if(!confirm(`Delete every saved ${b.dataset.lgdel} log file? This can't be undone.`)) return; await act("/api/logs/clear", {kind:b.dataset.lgdel}, "Deleted"); loadLogKinds(); });
+$("#lgClearAll").onclick = async () => { if(!confirm("Delete every saved log file of every kind? This can't be undone.")) return; await act("/api/logs/clear", {kind:"all"}, "Deleted"); loadLogKinds(); };
+$("#lgSave").onclick = async () => { const off = $$(".lgOn").filter(c=>!c.checked).map(c=>c.dataset.k); await saveConfig(c => { c.LogDisabled = off; }, "Logging saved"); loadLogKinds(); };
+$("#tblData").addEventListener("click", async e => { const b = e.target.closest("[data-clr]"); if(!b) return; if(!confirm(`Clear ${b.closest("tr").querySelector("b").textContent}? This can't be undone.`)) return; await act("/api/data/clear", {what:b.dataset.clr}, "Cleared"); if(b.dataset.clr==="console"){ logLines=[]; renderConsole(); } loadHistory(); });
+
+// ---------- loops
+function every(ms, fn){ fn(); setInterval(fn, ms); }
+every(1000, pollState);
+every(1000, pollConsole);
+every(2000, pollEvents);
+every(2000, pollSeries);
+every(1500, () => { if(curTab==="traffic" || curTab==="players") pollRelay(); });
+every(3000, () => { if(curTab==="net"){ pollConns(); pollAdapters(); } });
+every(10000, pollPlayit);
+every(15000, () => { if(curTab==="players") loadHistory(); });
+window.addEventListener("resize", () => { if(curTab==="dash") drawDashCharts(); });
+loadConfig().catch(()=>{});
+showTab(TABS.some(t=>t[0]===curTab) ? curTab : "dash");
+</script>
+</body>
+</html>
