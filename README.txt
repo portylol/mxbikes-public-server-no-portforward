@@ -1,19 +1,27 @@
 # MXB Server Manager
 
-A free web control panel for an **MX Bikes dedicated server** on Windows. It runs next to your server and gives you:
+Made by **Aidyn** · [Discord server](https://discord.gg/vu7sV8kNUc) · [GitHub](https://github.com/portylol/mxbikes-server-no-portforward) · Suggestions and bug reports: hvhh121411@gmail.com
+
+A free control panel for an **MX Bikes dedicated server** on Windows. It runs next to your server and gives you:
 
 - **Dashboard and live console**: start, stop and restart the server, send console commands and see chat live.
 - **Players**: who's online, full player history, name changes and private notes. Each player has a card showing their sessions, traffic and punishments.
 - **Punishments**: warn, kick, temp ban, permanent ban and unban, each with a reason and the admin's name.
   - Warnings count up to a limit, then punish automatically.
-  - Banned players who try to rejoin are shown the reason, who banned them and when it expires, then removed.
+  - Banned players who try to rejoin are shown the reason, who banned them and when it expires, then removed (30 seconds after joining by default).
+  - **Whitelist-only mode**: only players on your whitelist can stay on the server.
 - **Race stats**: fastest lap per track (with the bike), wins, podiums and every race result, on each player's card. There are also track leaderboards.
 - **Discord bot (optional)**: slash commands to manage players from Discord, plus log channels.
+  - **Account linking**: players connect their Discord account to their game account. Banned linked players are refused at the door and get a Discord DM saying who banned them, why and for how long, plus a Banned role.
+  - **In-game staff commands**: linked moderators and admins can type `!warn`, `!kick`, `!tempban`, `!ban` and `!unban` in game chat.
+  - Lock or turn off each command on its own, change what the bot says, and choose what `/player` shows to normal members.
 - **Webhook logging (optional)**: send different kinds of logs (joins, chat, punishments, races, alerts…) to different channels.
 - **Network**: an optional relay port with per-connection traffic, IP blocking, and playit.gg tunnel status.
 - **Logging you control**: turn each log type on or off and clear stored data per type from Settings.
+- **Its own app window** with Discord-style settings. The manager console and the game server window can both run in the background (tray icon).
+- **Update check**: Settings → Updates & About (or the footer) checks GitHub for a newer version.
 
-Everything is configured from the web page. Nothing is tied to one person or one PC.
+Everything is configured from the control panel. Nothing is tied to one person or one PC.
 
 ---
 
@@ -34,8 +42,10 @@ Everything is configured from the web page. Nothing is tied to one person or one
    - installs the manager and makes desktop and Start menu shortcuts.
    
    If Windows says *"Windows protected your PC"*, click **More info → Run anyway**. That shows for any free program that isn't code-signed.
-3. Open **MXB Server Manager** from the desktop. The panel opens in your browser at `http://127.0.0.1:8770`.
-4. Click **Start** in the panel to run the server. The manager never starts the server by itself. Keep the manager window open while people play.
+3. Open **MXB Server Manager** from the desktop. The control panel opens in its own window. If that window can't start, it opens in your browser at `http://127.0.0.1:8770` instead.
+4. Click **Start** in the panel to run the server. The manager never starts the server by itself. Keep the manager running while people play. Closing the control panel window doesn't stop it: it keeps running in the tray (bottom-right, by the clock). Right-click the tray icon → **Quit manager** to close it.
+
+**Settings → Windows & Background** lets you hide the manager's console window and the MX Bikes server window. Everything keeps working: use the Console tab to see the server's output and type commands. If the manager quits, the server window comes back so you can still close it.
 
 To update, download the new zip and run `Install.bat` again. Your settings, players, bans and stats are kept.
 
@@ -75,12 +85,36 @@ The manager turns on the game's results export (`[results] export=xml` in `serve
 1. Go to <https://discord.com/developers/applications> → **New Application** → **Bot** → **Reset Token** and copy the token.
 2. In the manager: **Discord** tab → paste the token, set your **Server (guild) ID**, turn the bot on and save.
 3. Use the **invite link** shown in the Discord tab to add the bot to your server.
-4. Optional: paste role IDs for **admins** and **moderators**. People with Discord's *Administrator* permission are always admins.
+4. Optional: in **Settings → Bot Permissions**, paste role IDs for **admins** and **moderators**. People with Discord's *Administrator* permission are always admins.
+   - **Lock all commands to role IDs**: only people with one of these roles can use the bot at all (admins and moderators always can). Leave it empty so everyone can use the public commands. `/link` stays open to everyone.
+   - **Each command**: turn single commands off (they disappear from Discord's `/` menu) or lock one to specific role IDs.
 5. Add **log channels** (bot posts there) and/or **webhooks** (no bot needed). Tick which kinds of logs go to each one.
 
 Commands include `/status`, `/players`, `/player`, `/leaderboard`, `/results`, `/warn`, `/unwarn`, `/kick`, `/tempban`, `/ban`, `/unban`, `/punishments`, `/say`, `/restart` and `/console`. Every command is logged with the Discord user who ran it.
 
+### Linking Discord accounts
+
+1. In game, the player types `!link` in chat. The chat shows them a 6-digit code (valid for 5 minutes).
+2. In your Discord they type `/link CODE`. Done: the manager knows their Discord account and gives them the **Linked role** if you set one.
+3. `!unlink` in game, or `/unlink` in Discord, removes it. Staff can unlink anyone with `/unlink player:<name>` or the button on the player card.
+
+**Settings → Account Linking** has the options:
+
+- **Linked bans**: a banned linked player can't join the server at all. The bot DMs them the ban (who, why, how long, when it expires) and gives them the **Banned role** until it ends. If their DMs are closed, the bot mentions them in the fallback channel. Players who haven't linked still get the in-game notice (joined, message after 25 s, removed 5 s later).
+- **DM warnings and kicks** to linked players.
+- **In-game staff commands**: a linked player whose Discord account has a moderator or admin role can type these in game chat: `!warn Name reason`, `!unwarn Name`, `!kick Name reason`, `!tempban Name 2h reason`, `!ban Name reason`, `!unban Name`. Put names with spaces in quotes. The same per-command locks apply as in Discord.
+
+For roles to work the bot needs **Manage Roles**, and its own role must be **above** the Linked and Banned roles (Server Settings → Roles). If you invited the bot before this version, invite it again with the link on the Discord tab.
+
+**Settings → Messages** changes the DMs and chat messages, and **Settings → Player Card** picks what `/player` shows: to everyone, to staff only, or to nobody (for example, hide the GUID and punishments from normal members; moderators still see them).
+
 **Keep your bot token secret.** It is stored only in `config.json` on your PC, and the web page never shows it after it's saved. If it leaks, reset it in the Discord developer portal.
+
+## Whitelist-only mode
+
+Add players to the whitelist from the Players tab or a player's card, then turn on **Settings → Whitelist Mode**. Players who aren't on the list are told in chat and removed. The manager also sets the whitelist file in `server.ini`; restart the server after turning the mode on or off.
+
+**Whitelist by Discord role:** paste one or more role IDs in **Whitelisted Discord role IDs**. Anyone who has one of those roles in your Discord (and your mods and admins) can join once they've linked their account: they join, type `!link`, then `/link CODE` in Discord, and they're in. They're added to the whitelist automatically and taken off again if they lose the role, leave your Discord or unlink. Roles are checked again every 5 minutes. Players you whitelisted by hand are never removed.
 
 ## Files
 
@@ -94,7 +128,7 @@ Commands include `/status`, `/players`, `/player`, `/leaderboard`, `/results`, `
 
 ## Building from source
 
-The manager source is in `src\`; the setup wizard and launcher are in `setup\`. Run **`build.bat`** to build all three exes. It uses the C# compiler that ships with Windows, so nothing extra needs installing. Run **`package.bat`** to make the release zip in `dist\` (it never includes your config, players, stats or logs).
+The manager source is in `src\`; the setup wizard and launcher are in `setup\`. Run **`build.bat`** to build all three exes. It uses the C# compiler that ships with Windows, so nothing extra needs installing. The app window uses Microsoft's WebView2 (the Edge engine that comes with Windows 10/11): its three DLLs from the official `Microsoft.Web.WebView2` NuGet package are in `lib\`, and `build.bat` copies them next to the exe. Run **`package.bat`** to make the release zip in `dist\` (it never includes your config, players, stats or logs).
 
 ## Notes and limits
 

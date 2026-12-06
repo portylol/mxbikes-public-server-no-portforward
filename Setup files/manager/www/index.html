@@ -93,7 +93,65 @@ h2{font-size:14px;margin:18px 0 8px;font-weight:600}
 .small{font-size:12px}
 a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted);cursor:pointer}a.plink:hover{color:var(--accent);border-bottom-color:var(--accent)}
 #pcard textarea{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit}
+/* ---- Discord-style settings ---- */
+.set-wrap{display:grid;grid-template-columns:236px 1fr;height:calc(100vh - 175px);min-height:480px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.set-side{background:#12151b;border-right:1px solid var(--line);padding:18px 10px 10px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.set-side .grp{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#6b7383;padding:16px 10px 6px}
+.set-side .grp:first-child{padding-top:0}
+.set-side button{display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;color:var(--muted);font:inherit;font-size:13.5px;padding:7px 10px;border-radius:6px;cursor:pointer}
+.set-side button .ic{width:18px;text-align:center;flex:none}
+.set-side button:hover{background:#1d212a;color:var(--text)}
+.set-side button.on{background:#262c38;color:#fff}
+.set-side .sep{height:1px;background:var(--line);margin:10px 8px}
+.set-side .ver{margin-top:auto;padding:14px 10px 4px;font-size:11.5px;color:#6b7383;line-height:1.7}
+.set-main{padding:28px 40px 110px;overflow:auto}
+.spage{display:none;max-width:820px}.spage.on{display:block}
+.spage h2.pt{font-size:20px;margin:0 0 4px}
+.spage .pd{color:var(--muted);margin:0 0 10px}
+.ssec{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7383;margin:26px 0 2px}
+.srow{display:flex;gap:28px;align-items:center;justify-content:space-between;padding:15px 0;border-bottom:1px solid var(--line)}
+.srow .sl{flex:1;min-width:0}
+.srow .sl b{font-weight:600;font-size:14px;display:block}
+.srow .sl small{color:var(--muted);font-size:12px;display:block;margin-top:3px;line-height:1.45}
+.srow .sc{flex:0 0 auto;width:min(380px,46%)}
+.srow .sc.sw-c{width:auto}
+.srow .sc input,.srow .sc select{width:100%}
+.srow .sc textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:13px}
+.srow-wide{flex-direction:column;align-items:stretch;gap:10px}.srow-wide .sc{width:100%}
+.cmdt{width:100%;border-collapse:collapse}.cmdt th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--muted);padding:6px 8px}.cmdt td{padding:7px 8px;border-top:1px solid var(--line);vertical-align:middle}.cmdt td:last-child{width:38%}.cmdt input.cRoles{width:100%}
+.tag.dc{background:rgba(88,101,242,.18);color:#aab2ff;border-color:rgba(88,101,242,.45)}
+.srow.changed .sl b::after{content:"•";color:var(--warn);margin-left:6px}
+.sw{position:relative;display:inline-block;width:42px;height:24px;cursor:pointer;vertical-align:middle}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw i{position:absolute;inset:0;background:#4e5058;border-radius:999px;transition:background .15s}
+.sw i::after{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:transform .15s}
+.sw input:checked+i{background:#23a55a}
+.sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--accent);outline-offset:2px}
+.savebar{position:fixed;left:50%;bottom:20px;transform:translate(-50%,160%);transition:transform .22s ease;background:#0b0c0f;border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px 10px 18px;display:flex;align-items:center;gap:16px;box-shadow:0 10px 34px #000c;z-index:35;width:min(720px,92vw)}
+.savebar.show{transform:translate(-50%,0)}
+.savebar span{flex:1;font-weight:500}
+.savebar .lnk{background:none;border:0;color:#fff;cursor:pointer;font:inherit;padding:6px 8px}
+.savebar .lnk:hover{text-decoration:underline}
+.savebar.err{background:#5a1f28;border-color:#a33}
+.savebar.shake{animation:shake .45s}
+@keyframes shake{0%,100%{transform:translate(-50%,0)}20%,60%{transform:translate(calc(-50% - 7px),0)}40%,80%{transform:translate(calc(-50% + 7px),0)}}
+.b.good-solid{background:#23a55a;border-color:#23a55a;color:#fff}.b.good-solid:hover{background:#1a8b4a}
+.aboutcard{display:flex;gap:18px;align-items:center;padding:18px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;margin-top:6px}
+.aboutcard img{border-radius:14px}
+.linkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:8px}
+.lcard{display:flex;flex-direction:column;gap:3px;padding:12px 14px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);text-decoration:none;cursor:pointer}
+.lcard:hover{border-color:var(--accent)}.lcard small{color:var(--muted)}
+@media(max-width:900px){.set-wrap{grid-template-columns:1fr;height:auto}.set-side{flex-direction:row;flex-wrap:wrap}.set-side .grp,.set-side .sep,.set-side .ver{display:none}.set-main{padding:20px}.srow{flex-direction:column;align-items:stretch;gap:8px}.srow .sc{width:100%}}
+/* ---- footer ---- */
+#appFoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;padding:14px 16px 18px;color:#6b7383;font-size:12px;border-top:1px solid var(--line);margin-top:20px}
+#appFoot img{width:16px;height:16px;vertical-align:-3px;margin-right:4px}
+#appFoot a{color:#8b93a3;text-decoration:none}#appFoot a:hover{color:var(--text)}
+#appFoot .lnk{background:none;border:0;color:#8b93a3;font:inherit;cursor:pointer;padding:0}#appFoot .lnk:hover{color:var(--text)}
+body:has(.savebar.show) #toast{bottom:86px}
+#updPill{display:none;cursor:pointer;border-color:#21503e;color:var(--good)}
 </style>
+<link rel="icon" href="/favicon.ico">
 </head>
 <body>
 <header>
@@ -104,6 +162,7 @@ a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)
   <span class="pill" id="hPlayers">0 players</span>
   <span class="pill mono" id="hNet">–</span>
   <span class="spacer"></span>
+  <span class="pill" id="updPill" title="Open Settings → Updates & About">⬆ Update available</span>
   <span class="pill" id="hAdmin"></span>
   <button class="b good" id="btnStart">Start</button>
   <button class="b" id="btnRestart">Restart</button>
@@ -341,13 +400,13 @@ a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)
   <div class="grid cols2" style="margin-top:12px">
     <div class="card"><h3>Bot</h3>
       <div class="formgrid" id="dcForm"></div>
-      <div class="row" style="margin-top:10px"><button class="b primary" id="dcSave">Save and (re)connect</button><button class="b" id="dcRegister">Re-add slash commands</button><a class="b" id="dcInvite" target="_blank" rel="noopener noreferrer" style="display:none">Invite the bot to your server</a></div></div>
+      <div class="row" style="margin-top:10px"><button class="b primary" id="dcSave">Save and (re)connect</button><button class="b" id="dcRegister">Re-add slash commands</button><button class="b" onclick="showTab('settings');showSetPage('discordperms')">🔐 Role permissions</button><a class="b" id="dcInvite" target="_blank" rel="noopener noreferrer" style="display:none">Invite the bot to your server</a></div></div>
     <div class="card"><h3>Setting it up</h3>
       <ol class="small" style="margin:0;padding-left:18px;line-height:1.6">
         <li>Go to <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">discord.com/developers/applications</a> → <b>New Application</b>.</li>
         <li>Open <b>Bot</b> → <b>Reset Token</b> → copy it into <b>Bot token</b> here. Keep it secret: anyone with it controls your bot.</li>
         <li>In Discord, turn on <b>Developer Mode</b> (User Settings → Advanced). Right-click your server → <b>Copy Server ID</b> → paste into <b>Server (guild) ID</b>.</li>
-        <li>Right-click your staff roles → <b>Copy Role ID</b> → paste into the admin / moderator role boxes. People with Discord's Administrator permission always count as admins.</li>
+        <li>Right-click your staff roles → <b>Copy Role ID</b> → paste them in <a href="#" onclick="showTab('settings');showSetPage('discordperms');return false"><b>Settings → Bot Permissions</b></a>. There you can also lock all commands to one role. People with Discord's Administrator permission always count as admins.</li>
         <li>Turn the bot on and save. Once it says <b>Connected</b>, use <b>Invite the bot</b> to add it to your server (it needs the <i>bot</i> and <i>applications.commands</i> scopes - the link includes both).</li>
         <li>Optional: add log channels below (right-click a channel → Copy Channel ID), or use webhooks instead (Channel settings → Integrations → Webhooks → New Webhook → Copy URL). Webhooks work without the bot.</li>
       </ol>
@@ -364,20 +423,68 @@ a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)
 
 <!-- SETTINGS -->
 <section class="tab" id="t-settings">
-  <div class="card"><h3>Manager settings</h3><div class="formgrid" id="setForm"></div>
-    <div class="row" style="margin-top:12px"><button class="b primary" id="setSave">Save settings</button><button class="b" id="elevate">Restart manager as administrator</button></div></div>
-  <div class="card" style="margin-top:12px"><h3>Logging <span class="sub mono" id="lgDir"></span></h3>
-    <p class="small muted">Turn off any log you don't want saved to disk. Everything still shows live in the manager window and the Events tab. <b>Delete files</b> removes that log's saved files.</p>
-    <div class="tblwrap"><table id="tblLogKinds"></table></div>
-    <div class="row" style="margin-top:8px"><button class="b primary" id="lgSave">Save logging choices</button><span class="spacer"></span><button class="b sm danger" id="lgClearAll">Delete all saved log files</button></div></div>
-  <div class="card" style="margin-top:12px"><h3>Stored data</h3>
-    <p class="small muted">Clears data the manager keeps. These can't be undone. Active bans always stay in force.</p>
-    <div class="tblwrap"><table id="tblData"></table></div></div>
-  <div class="card" style="margin-top:12px"><h3>How the relay works</h3>
-    <p class="small">With the relay on (the default), playit sends traffic to UDP <b id="sPub"></b> as before. The manager listens there and passes each connection to the game, which now runs on UDP <b id="sInt"></b>. That middle step is what lets the manager measure every connection and drop or block it instantly. Your playit tunnel settings don't need to change.</p>
-    <p class="small warn">Start the server from this manager instead of your own shortcut or .bat. A shortcut that starts the game on the public port collides with the relay. The manager window also needs to stay open while people are playing.</p></div>
+  <div class="set-wrap">
+    <aside class="set-side" id="setSide"></aside>
+    <div class="set-main" id="setMain">
+      <!-- field pages are filled in by renderSettings(); these extras are moved into their page -->
+      <div id="sx-ports">
+        <div class="note small" style="margin-top:18px"><b>How the relay works.</b> With the relay on (the default), playit sends traffic to UDP <b id="sPub"></b> as before. The manager listens there and passes each connection to the game, which runs on UDP <b id="sInt"></b>. That middle step lets the manager measure every connection and drop or block it instantly. Your playit tunnel settings don't need to change.</div>
+        <div class="note warn small">Start the server from this manager, not your own shortcut or .bat. A shortcut that starts the game on the public port collides with the relay.</div>
+      </div>
+      <div id="sx-windows">
+        <div class="note small" style="margin-top:18px">🖥️ When the manager runs in the background, look for its icon in the <b>system tray</b> (bottom-right, by the clock; it may be under the <b>^</b> arrow). Double-click it to open this window, right-click → <b>Quit manager</b> to close it. Closing this window never stops the server.</div>
+      </div>
+      <div id="sx-rejoin"><div class="note small" style="margin-top:18px">Warning limits and what happens at the limit are on the <a href="#" onclick="showTab('punish');return false">Punishments</a> tab.</div></div>
+      <div id="sx-discordperms">
+        <div class="note small" style="margin-top:18px">Turn on <b>Developer Mode</b> in Discord (User Settings → Advanced), then right-click a role → <b>Copy Role ID</b>. Several IDs: separate them with commas.<br>People with Discord's <b>Administrator</b> permission always count as admins. The bot token, server ID and log channels are on the <a href="#" onclick="showTab('discord');return false">Discord</a> tab.</div>
+      </div>
+      <div id="sx-linking">
+        <div class="note small" style="margin-top:18px"><b>For roles to work:</b> the bot needs the <b>Manage Roles</b> permission, and in Server Settings → Roles its role must be <b>above</b> the Linked and Banned roles. If you invited the bot before this update, invite it again from the <a href="#" onclick="showTab('discord');return false">Discord</a> tab (the link now asks for Manage Roles).<br>Staff in-game commands: <span class="mono">!warn Name reason</span>, <span class="mono">!kick Name reason</span>, <span class="mono">!tempban Name 1d reason</span>, <span class="mono">!ban Name reason</span>, <span class="mono">!unban Name</span>. Names with spaces go in quotes.</div>
+      </div>
+      <div id="sx-whitelist"><div class="note warn small" style="margin-top:18px">Turn this on only after adding yourself and your players to the whitelist, or they'll be removed too. Restart the server after turning it on or off so the game reloads server.ini.<br>With whitelisted Discord roles set, the manager does the checking itself (so new players can get in long enough to type <span class="mono">!link</span>), and checks everyone's roles again every 5 minutes.</div></div>
+      <div id="sx-logging">
+        <div class="ssec">Saved logs <span class="mono" id="lgDir" style="text-transform:none;font-weight:400"></span></div>
+        <p class="small muted">Turn off any log you don't want saved to disk. Everything still shows live in the Events tab. <b>Delete files</b> removes that log's saved files.</p>
+        <div class="tblwrap"><table id="tblLogKinds"></table></div>
+        <div class="row" style="margin-top:8px"><button class="b primary" id="lgSave">Save logging choices</button><span class="spacer"></span><button class="b sm danger" id="lgClearAll">Delete all saved log files</button></div>
+      </div>
+      <div id="sx-data">
+        <div class="tblwrap" style="margin-top:14px"><table id="tblData"></table></div>
+      </div>
+      <div id="sx-advanced">
+        <div class="srow"><div class="sl"><b>Run as administrator</b><small>Needed for Windows Firewall blocks and for closing connections. Windows asks for permission, and the relay restarts (players may lag for a moment).</small></div><div class="sc sw-c"><button class="b" id="elevate">Restart as administrator</button></div></div>
+      </div>
+      <div id="sx-about">
+        <div class="aboutcard">
+          <img src="/favicon.ico" alt="" width="64" height="64">
+          <div><div style="font-size:18px;font-weight:700">MXB Server Manager</div>
+            <div class="muted">Version <b id="abVer">–</b> · Made by <b>Aidyn</b></div>
+            <div class="small muted" style="margin-top:4px">Host an MX Bikes dedicated server without port forwarding.</div></div>
+        </div>
+        <div class="ssec">Updates</div>
+        <div class="srow"><div class="sl"><b id="updTitle">Check for updates</b><small id="updSub">Looks on GitHub for a newer release.</small></div><div class="sc sw-c"><button class="b primary" id="updCheck">Check for updates</button></div></div>
+        <div id="updNotes"></div>
+        <div class="ssec">Links</div>
+        <div class="linkgrid">
+          <a class="lcard" id="abDiscord" target="_blank" rel="noopener noreferrer"><b>💬 Discord server</b><small>Help, suggestions and other server hosts</small></a>
+          <a class="lcard" id="abGithub" target="_blank" rel="noopener noreferrer"><b>💻 GitHub</b><small>Downloads, source code and releases</small></a>
+          <a class="lcard" id="abEmail"><b>✉️ Email</b><small id="abEmailTxt">Suggestions and bug reports</small></a>
+        </div>
+        <p class="small muted" style="margin-top:16px">Not affiliated with PiBoSo or MX Bikes.</p>
+      </div>
+    </div>
+  </div>
+  <div class="savebar" id="saveBar"><span>Careful, you have unsaved changes!</span><button class="lnk" id="setReset">Reset</button><button class="b good-solid" id="setSave">Save Changes</button></div>
 </section>
 </main>
+<footer id="appFoot">
+  <span><img src="/favicon.ico" alt="">MXB Server Manager <span id="fVer"></span></span>
+  <span>Made by <b style="color:#a9b0bd">Aidyn</b></span>
+  <a id="fDiscord" target="_blank" rel="noopener noreferrer">💬 Discord</a>
+  <a id="fGithub" target="_blank" rel="noopener noreferrer">💻 GitHub</a>
+  <a id="fEmail">✉️ Email</a>
+  <button class="lnk" id="fUpd">⬆ Check for updates</button>
+</footer>
 <div id="toast"></div>
 <div id="modalBg" style="display:none;position:fixed;inset:0;background:#000a;z-index:40;align-items:center;justify-content:center">
   <div class="card" style="width:460px;max-width:92vw">
@@ -587,9 +694,10 @@ async function onPlayerAction(e){
   if(a==="warn" || a==="kick" || a==="ban"){ const res = await sanctionDialog(a, d); if(!res) return; Object.assign(d, res); }
   if(a==="unban"){ const sess = recOf(d.guid)?.BanType==="session" && CFG?.BanNoticeOnJoin===false; const r = prompt(`Unban ${d.name}?\n` + (sess ? "This was an \"until restart\" ban using the game's own ban, so they can't rejoin until the server is restarted (Dashboard → Restart)." : "They can rejoin straight away.") + `\n\nOptional note:`, ""); if(r===null) return; d.reason = r; d.by = localStorage.getItem("adminName") || ""; }
   if(a==="unwarn"){ const r = prompt(`Clear all active warnings for ${d.name}?\n\nOptional note:`, ""); if(r===null) return; d.reason = r; d.by = localStorage.getItem("adminName") || ""; }
+  if(a==="unlink" && !confirm(`Unlink ${d.name} from their Discord account? The Linked and Banned roles are removed.`)) return;
   if(a==="forget" && !confirm(`Remove ${d.name} from history? Their sessions, names and punishment record are deleted too.`)) return;
   if(a==="note"){ const t = d.text = (b.dataset.text !== undefined ? b.dataset.text : prompt(`Note for ${d.name}:`, recOf(d.guid)?.Notes||"")); if(t===null) return; }
-  const r = await act("/api/players/action", d, {warn:"Warning given",unwarn:"Warnings cleared",kick:"Kick sent",ban:"Banned",unban:"Unbanned",whitelist:"Added to whitelist",unwhitelist:"Removed from whitelist",note:"Note saved",forget:"Removed"}[a]);
+  const r = await act("/api/players/action", d, {warn:"Warning given",unwarn:"Warnings cleared",kick:"Kick sent",ban:"Banned",unban:"Unbanned",whitelist:"Added to whitelist",unwhitelist:"Removed from whitelist",note:"Note saved",forget:"Removed",unlink:"Discord unlinked"}[a]);
   if(r && r.limit) toast(`${d.name} reached the warning limit: ${PUN?.warnAction || "punishment applied"}`);
   await loadLists(); await loadHistory();
   if(curTab==="punish") loadPunish();
@@ -819,6 +927,7 @@ async function openCard(guid){
     r.BanType ? `<span class="tag ban">banned · ${esc(banTypeLabel(r.BanType))}${r.BanType==="temp"&&r.BanUntil?" · "+esc(banLeft({type:"temp",until:r.BanUntil})):""}</span>` : d.blacklisted ? `<span class="tag ban">blacklisted</span>` : "",
     d.activeWarnings ? `<span class="tag warn">${d.activeWarnings} / ${d.warnLimit} warnings</span>` : "",
     d.whitelisted ? `<span class="tag join">whitelisted</span>` : "",
+    r.DiscordId ? `<span class="tag dc" title="Discord user ID ${esc(r.DiscordId)}${r.LinkedAt?" · linked "+esc(fmtDate(r.LinkedAt)):""}">🔗 ${esc(r.DiscordName||r.DiscordId)}</span>` : "",
     r.Names.length>1 ? `<span class="tag session">${r.Names.length} names</span>` : ""
   ].filter(Boolean).join(" ");
   const stat = (k,v,s="") => `<div class="card stat"><div class="k">${k}</div><div class="v" style="font-size:16px">${v}</div><div class="s">${s||"&nbsp;"}</div></div>`;
@@ -829,7 +938,7 @@ async function openCard(guid){
       <div class="row" style="margin-top:6px">${badges}</div>
       <div class="muted small" style="margin-top:8px">GUID <span class="mono">${esc(r.Guid)}</span>${d.steamId?` · Steam ID <a class="mono" href="https://steamcommunity.com/profiles/${esc(d.steamId)}" target="_blank" rel="noopener noreferrer">${esc(d.steamId)}</a> (opens their Steam profile)`:""}</div></div>
     <button class="b" id="cardClose">Close ✕</button></div>
-  <div class="row" style="margin-top:12px">${playerActions(p, !!on)}${d.activeWarnings?` <button class="b sm" data-a="unwarn" data-guid="${esc(r.Guid)}" data-name="${esc(name)}">Clear warnings</button>`:""}</div>
+  <div class="row" style="margin-top:12px">${playerActions(p, !!on)}${d.activeWarnings?` <button class="b sm" data-a="unwarn" data-guid="${esc(r.Guid)}" data-name="${esc(name)}">Clear warnings</button>`:""}${r.DiscordId?` <button class="b sm" data-a="unlink" data-guid="${esc(r.Guid)}" data-name="${esc(name)}" title="Remove the link to ${esc(r.DiscordName||"their Discord account")}">Unlink Discord</button>`:""}</div>
   ${r.BanType?`<div class="note bad" style="margin-top:12px"><b>Banned</b> ${ago(r.BannedAt)} (${esc(banTypeLabel(r.BanType))}) by <b>${esc(r.BanBy||"unknown")}</b><br>Reason: ${esc(r.BanReason||"no reason given")}<br>Expires: <b>${esc(r.BanType==="perm" ? (CFG?.PermExpiresText||"1/1/3000") : r.BanType==="session" ? "next server restart" : fmtDate(r.BanUntil))}</b>${r.BanType==="temp"?" ("+esc(banLeft({type:"temp",until:r.BanUntil}))+")":""}${r.BlockedJoins?`<br>Tried to rejoin ${r.BlockedJoins}× while banned`:""}</div>`:""}
   <div class="grid cards" style="margin-top:12px">
     ${stat("First seen", fmtDate(r.FirstSeen), ago(r.FirstSeen))}
@@ -958,34 +1067,159 @@ const RELAY_FIELDS = [
   ["FlowIdleSec","int","Close idle connections after (seconds)",""],
   ["RelayAllowOnly","bool","Allow list only (direct traffic)","Only IPs in the Allowed list may connect. Loopback/playit must be listed too if enabled"],
 ];
-const SET_FIELDS = [
-  ["ServerDir","text","Server folder",""],["ServerExe","text","Server executable",""],
-  ["PublicPort","int","Public UDP port (what playit forwards to)",""],["RelayEnabled","bool","Traffic relay (monitor + control connections)","Restart the server after changing"],
-  ["InternalPort","int","Game's internal UDP port (relay mode)","Must differ from the public port"],
-  ["AutoStartServer","bool","Start the server when the manager opens",""],["AutoPortMap","bool","Open the server ports on the router automatically (UPnP)","Lets players join from the in-game server list without touching router settings"],["AutoRestart","bool","Restart the server automatically if it crashes",""],
-  ["ScheduledRestartHours","int","Scheduled restart every N hours (only when empty)","0 = off"],
-  ["KickCmd","text","Kick command","Confirmed: !kick {name}. Uses the player's name, not their number"],["BanCmd","text","Ban command","Confirmed: !eject {name}. Bans until the server restarts; the blacklist makes it permanent"],
-  ["DefaultAdmin","text","Admin name for console commands","Used for !warn, !tempban and !permban typed in the Console tab. The UI asks for a name each time"],
-  ["KickAnnounce","text","Kick chat message","{name} {admin} {reason}. A | starts a new chat line"],
-  ["BanAnnounce","text","Ban chat message (when the ban happens)","{name} {admin} {reason} {type} {length} {expires}. A | starts a new chat line"],
-  ["AlwaysAnnounceBans","bool","Always show bans in chat","The game's own disconnect screen only says \"Banned / By admin\", so this is how the player sees why"],
-  ["PunishDelaySec","int","Seconds between the chat notice and the kick/ban","Gives the player time to read it. 0 = instant"],
-  ["BanNoticeOnJoin","bool","Tell banned players why when they try to rejoin","On: they get in for a few seconds, chat shows the reason, admin and expiry, then they're removed. Off: the game refuses them with its own \"Banned\" screen (no reason shown)"],
-  ["BanJoinMessage","text","Rejoin ban message","{name} {admin} {reason} {type} {length} {expires}. A | starts a new chat line"],
-  ["BanNoticeDelaySec","int","Seconds to wait before the message","Lets their game finish loading. Removing someone mid-load can leave their game stuck"],
-  ["BanNoticeSeconds","int","Seconds to read it before removal",""],
-  ["BanNoticeRepeatSec","int","Repeat the message every (seconds)","0 = send it once"],
-  ["PermExpiresText","text","Expiry shown for permanent bans",""],
-  ["BanAlsoBlacklist","bool","Ban also adds GUID to the blacklist file",""],
-  ["WhitelistFile","text","Whitelist file name","In the server folder"],["BlacklistFile","text","Blacklist file name","In the server folder"],
-  ["WhitelistReloadCmd","text","Whitelist reload command",""],["BlacklistReloadCmd","text","Blacklist reload command",""],
-  ["ModsDir","text","Mods folder (for the track list)",""],
-  ["AlertKeywords","list","Alert keywords (comma separated)","An event is raised when any console line contains one"],
-  ["TrackRaceStats","bool","Track race stats","Turns on the game's results export (server.ini) and records lap times, bikes and results per player"],
-  ["DebugLogging","bool","Debug logging","Writes detailed internals to debug-DATE.log and the manager window"],
-  ["LogRetentionDays","int","Delete log files older than (days)","0 = keep forever"],
-  ["OpenBrowser","bool","Open this UI when the manager starts",""],["PlayitLog","text","playit log file",""],
+// Settings: Discord-style pages. Field: [key (dots = nested), type, label, hint, options]
+const SET_PAGES = [
+  {g:"Manager", id:"general", ic:"⚙️", name:"General", desc:"Where your server lives and what happens when the manager starts.", fields:[
+    ["AutoStartServer","bool","Start the server when the manager opens","Off = click Start yourself."],
+    ["OpenBrowser","bool","Open the control panel when the manager starts",""],
+    ["ServerDir","text","Server folder","The MX Bikes dedicated server folder (the website beta version)."],
+    ["ServerExe","text","Server executable",""],
+    ["ModsDir","text","Mods folder","Used for the track list."],
+    ["PlayitLog","text","playit log file","Shown on the playit tab."]]},
+  {g:"Manager", id:"windows", ic:"🖥️", name:"Windows & Background", desc:"Choose which windows you see. Everything keeps working while a window is hidden.", fields:[
+    ["AppWindow","bool","Open the control panel in its own app window","Off = open it in your web browser instead. Applies the next time it opens."],
+    ["HideManagerConsole","bool","Run the manager console in the background","Hides the black MXB Server Manager window. The manager keeps running with an icon in the system tray."],
+    ["HideServerWindow","bool","Run the dedicated server in the background","Hides the MX Bikes server window. Use the Console tab to see its output and type commands. If the manager closes, the window comes back."]]},
+  {g:"Server", id:"ports", ic:"🌐", name:"Server & Network", desc:"Ports, the traffic relay and automatic restarts.", fields:[
+    ["PublicPort","int","Public UDP port","What playit forwards to, and what players connect to."],
+    ["RelayEnabled","bool","Traffic relay","Lets the manager watch and control every connection. Restart the server after changing."],
+    ["InternalPort","int","Game's internal UDP port","Used while the relay is on. Must differ from the public port."],
+    ["AutoPortMap","bool","Open the server ports on the router automatically (UPnP)","Lets players join from the in-game server list without touching router settings."],
+    ["AutoRestart","bool","Restart the server automatically if it crashes",""],
+    ["ScheduledRestartHours","int","Scheduled restart every N hours","Only restarts while the server is empty. 0 = off."]]},
+  {g:"Server", id:"admin", ic:"🛠️", name:"Admin Commands", desc:"The game commands the manager uses, and the whitelist / blacklist files.", fields:[
+    ["KickCmd","text","Kick command","Confirmed: !kick {name}. Uses the player's name, not their number."],
+    ["BanCmd","text","Ban command","Confirmed: !eject {name}. Bans until the server restarts; the blacklist makes it permanent."],
+    ["DefaultAdmin","text","Admin name for console commands","Used for !warn, !tempban and !permban typed in the Console tab."],
+    ["BanAlsoBlacklist","bool","Bans also add the player to the blacklist file",""],
+    ["WhitelistFile","text","Whitelist file name","In the server folder."],["BlacklistFile","text","Blacklist file name","In the server folder."],
+    ["WhitelistReloadCmd","text","Whitelist reload command",""],["BlacklistReloadCmd","text","Blacklist reload command",""]]},
+  {g:"Moderation", id:"chat", ic:"💬", name:"Chat Messages", desc:"What players see in chat when someone is kicked or banned. {name} {admin} {reason} {type} {length} {expires}; a | starts a new chat line.", fields:[
+    ["KickAnnounce","text","Kick message",""],
+    ["BanAnnounce","text","Ban message",""],
+    ["AlwaysAnnounceBans","bool","Always show bans in chat","The game's own disconnect screen only says \"Banned\", so this is how the player sees why."],
+    ["PunishDelaySec","int","Seconds between the chat message and the kick/ban","Gives the player time to read it. 0 = instant."],
+    ["PermExpiresText","text","Expiry shown for permanent bans",""]]},
+  {g:"Moderation", id:"rejoin", ic:"🚫", name:"Banned Players", desc:"What happens when a banned player tries to join again. Players who linked their Discord account are always refused at the door and get a Discord DM instead (see Account Linking).", fields:[
+    ["BanNoticeOnJoin","bool","Tell banned players why when they rejoin","For players without a linked Discord. On: they get in, chat shows the reason, admin and expiry, then they're removed (30 s total by default: 25 s to load, the message, 5 s later the kick). Off: the game refuses them with its own \"Banned\" screen."],
+    ["BanJoinMessage","text","Rejoin ban message",""],
+    ["BanNoticeDelaySec","int","Seconds to wait before the message","Lets their game finish loading. Removing someone mid-load can freeze their game."],
+    ["BanNoticeSeconds","int","Seconds to read it before removal",""],
+    ["BanNoticeRepeatSec","int","Repeat the message every (seconds)","0 = send it once."]]},
+  {g:"Moderation", id:"whitelist", ic:"📋", name:"Whitelist Mode", desc:"Only let players on your whitelist join. Add players from the Players tab (Whitelist button) or the player card.", fields:[
+    ["WhitelistOnly","bool","Whitelist only","On: players who aren't on the whitelist are told and removed (same timing as banned players). The manager also sets the whitelist file in server.ini so the game can refuse them itself."],
+    ["Discord.WhitelistRoleIds","roles","Whitelisted Discord role IDs","Optional. Members with one of these roles (and your mods/admins) may join once they've linked their account. They're added to the whitelist automatically, and taken off again if they lose the role or leave your Discord. Needs the Discord bot."],
+    ["Discord.Texts.WhitelistChat","textarea","Chat message for players not on the whitelist","{name}. A | starts a new chat line."],
+    ["Discord.Texts.WhitelistLinkChat","textarea","Chat message when whitelisted roles are set","Shown instead to players who haven't linked yet. While they finish linking (after typing !link) they get up to 5 minutes before being removed."]]},
+  {g:"Discord", id:"discordperms", ic:"🔐", name:"Bot Permissions", desc:"Who can use the manager's Discord bot commands.", fields:[
+    ["Discord.CommandRoleIds","roles","Lock all commands to role IDs","Only people with one of these roles can use the bot's commands. Leave empty so everyone can use the public ones (/status /players /player /leaderboard /results). Admins and moderators can always use them. /link stays open to everyone unless you lock it below."],
+    ["Discord.AdminRoleIds","roles","Admin role IDs","/ban /unban /restart /console plus everything moderators can do."],
+    ["Discord.ModRoleIds","roles","Moderator role IDs","/warn /unwarn /kick /tempban /punishments /say"],
+    ["Discord.PublicCommands","bool","Public commands for everyone","Off = only moderators and admins can use /status /players /player /leaderboard /results."],
+    ["Discord.Commands","cmds","Each command","Turn single commands off, or lock one to specific role IDs (that replaces who can normally use it; admins can always use enabled commands). Turning a command off removes it from Discord's / menu."]]},
+  {g:"Discord", id:"linking", ic:"🔗", name:"Account Linking", desc:"Players connect their Discord account to their MX Bikes GUID: they type !link in game chat, get a 6-digit code, then type /link CODE in your Discord. One game account per Discord account.", fields:[
+    ["Discord.LinkEnabled","bool","Allow players to link accounts","Adds /link and /unlink to Discord and !link / !unlink in game chat."],
+    ["Discord.LinkedRoleId","id","Linked role ID","Optional. Given to everyone who links. The bot needs Manage Roles and its role must be above this role."],
+    ["Discord.BannedRoleId","id","Banned role ID","Optional. Given to linked players while they're banned, removed when the ban ends."],
+    ["Discord.LinkedBans","bool","Linked players: refuse at the door, tell them on Discord","On: a banned linked player can't join at all. The bot DMs them who banned them, the reason and how long, and gives them the Banned role. Unlinked players still get the in-game notice."],
+    ["Discord.DmPunishments","bool","DM linked players about warnings and kicks","Bans and unbans are always DMed while the option above is on."],
+    ["Discord.BanNoticeChannelId","id","Fallback channel ID","If a player's DMs are closed, the bot mentions them here instead. Leave empty to skip."],
+    ["Discord.InGameCommands","bool","Allow staff commands in game chat","Linked players with a Discord mod/admin role can type !warn !unwarn !kick !tempban !ban !unban in game chat. The same per-command locks apply."]]},
+  {g:"Discord", id:"botmsgs", ic:"✉️", name:"Messages", desc:"What the bot says. Placeholders: {server} {name} {admin} {reason} {type} {length} {expires} {count} {limit} {code} {discord}. In game-chat messages a | starts a new line.", fields:[
+    ["Discord.Texts.ServerName","text","Server name in messages","Used for {server}. Empty = your Discord server's name."],
+    ["Discord.Texts.BanDmTitle","text","Ban DM title",""],
+    ["Discord.Texts.BanDm","textarea","Ban DM",""],
+    ["Discord.Texts.UnbanDm","textarea","Unban DM",""],
+    ["Discord.Texts.WarnDm","textarea","Warning DM",""],
+    ["Discord.Texts.KickDm","textarea","Kick DM",""],
+    ["Discord.Texts.LinkedDm","textarea","Linked DM","Sent when someone links their account."],
+    ["Discord.Texts.LinkCodeChat","text","Game chat: link code","{name} {code}"],
+    ["Discord.Texts.LinkedChat","text","Game chat: account linked","{name} {discord}"]]},
+  {g:"Discord", id:"card", ic:"🪪", name:"Player Card", desc:"What /player shows. Everyone = all members, Staff only = moderators and admins (normal members don't see it), Hidden = nobody.", fields:[
+    ["Discord.Card.Status","vis","Online status",""],["Discord.Card.PlayTime","vis","Play time and sessions",""],["Discord.Card.FirstSeen","vis","First / last seen",""],
+    ["Discord.Card.Racing","vis","Race stats",""],["Discord.Card.BestLaps","vis","Best laps",""],["Discord.Card.Names","vis","Other names",""],
+    ["Discord.Card.Discord","vis","Linked Discord account",""],["Discord.Card.Guid","vis","GUID",""],["Discord.Card.Warnings","vis","Warnings",""],
+    ["Discord.Card.Ban","vis","Ban status",""],["Discord.Card.Punishments","vis","Punishment history",""]]},
+  {g:"Data", id:"stats", ic:"🏁", name:"Race Stats & Alerts", desc:"", fields:[
+    ["TrackRaceStats","bool","Track race stats","Turns on the game's results export and records lap times, bikes and results per player."],
+    ["AlertKeywords","list","Alert keywords","Comma separated. An alert is raised when any console line contains one."]]},
+  {g:"Data", id:"logging", ic:"📝", name:"Logging", desc:"", fields:[
+    ["DebugLogging","bool","Debug logging","Writes detailed internals to debug-DATE.log. Only needed when reporting a bug."],
+    ["LogRetentionDays","int","Delete log files older than (days)","0 = keep forever."]]},
+  {g:"Data", id:"data", ic:"🗑️", name:"Stored Data", desc:"Clear data the manager keeps. This can't be undone. Active bans always stay in force.", fields:[]},
+  {g:"Data", id:"advanced", ic:"🛡️", name:"Administrator", desc:"", fields:[]},
+  {g:"", id:"about", ic:"ℹ️", name:"Updates & About", desc:"", fields:[]},
 ];
+const SET_ALL = SET_PAGES.flatMap(p => p.fields);
+const getPath = (o, k) => k.split(".").reduce((x, p) => x == null ? x : x[p], o);
+const setPath = (o, k, v) => { const ps = k.split("."); const last = ps.pop(); const t = ps.reduce((x, p) => x[p] ??= {}, o); t[last] = v; };
+const sid = k => "s_" + k.replace(/\./g, "_");
+let setPage = localStorage.getItem("setPage") || "general", setSnap = "", setDirty = false;
+function sRow([k,type,label,hint], val){
+  const id = sid(k), h = hint ? `<small>${hint}</small>` : "";
+  if(type==="bool") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc sw-c"><label class="sw"><input type="checkbox" id="${id}" ${val?"checked":""}><i></i></label></div></div>`;
+  if(type==="vis"){ const o=[["all","Everyone"],["staff","Staff only"],["off","Hidden"]]; return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><select id="${id}">${o.map(([a,b])=>`<option value="${a}" ${(val||"all")===a?"selected":""}>${b}</option>`).join("")}</select></div></div>`; }
+  if(type==="textarea") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><textarea id="${id}" rows="3" spellcheck="false">${esc(val ?? "")}</textarea></div></div>`;
+  if(type==="cmds") return `<div class="srow srow-wide" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc" id="${id}">${cmdsTable(val)}</div></div>`;
+  const v = (type==="list"||type==="roles") ? (val||[]).join(", ") : (val ?? "");
+  const ph = type==="roles" ? "Leave empty, or e.g. 123456789012345678" : type==="id" ? "Leave empty, or e.g. 123456789012345678" : "";
+  return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><input id="${id}" type="${type==="int"?"number":"text"}" value="${esc(v)}" placeholder="${ph}" class="${type==="roles"||type==="id"?"mono":""}" spellcheck="false"></div></div>`;
+}
+let DCMDS = null;   // [{name, about, level, ingame}] from /api/discord/status
+function cmdsTable(rules){
+  if(!DCMDS) return `<span class="muted small">Loading commands…</span>`;
+  const by = {}; (rules||[]).forEach(r => by[r.Name] = r);
+  const lv = {public:"Everyone", mod:"Moderators", admin:"Admins"};
+  return `<table class="cmdt"><tr><th>On</th><th>Command</th><th>Normally</th><th>Lock to role IDs</th></tr>` + DCMDS.map(c => { const r = by[c.name] || {Enabled:true, RoleIds:[]};
+    return `<tr data-cmd="${c.name}"><td><label class="sw"><input type="checkbox" class="cOn" ${r.Enabled!==false?"checked":""}><i></i></label></td><td><b class="mono">/${c.name}</b>${c.ingame?` <span class="pill" title="Also works in game chat as !${c.name} for linked staff">in-game</span>`:""}<br><small class="muted">${esc(c.about)}</small></td><td class="small">${lv[c.level]||c.level}</td><td><input class="cRoles mono" value="${esc((r.RoleIds||[]).join(", "))}" placeholder="Default" spellcheck="false"></td></tr>`; }).join("") + `</table>`;
+}
+async function loadCmds(){ try { const s = await api("/api/discord/status"); DCMDS = s.commandList || []; const el = $("#"+sid("Discord.Commands")); if(el){ const keepDirty = setDirty; el.innerHTML = cmdsTable(getPath(CFG,"Discord.Commands")); if(!keepDirty){ setSnap = sCollect(); markDirty(); } } } catch(e){} }
+function sRead([k,type]){ const el=$("#"+sid(k)); if(!el) return undefined; if(type==="bool") return el.checked;
+  if(type==="cmds"){ if(!DCMDS) return getPath(CFG,k)||[]; const rows=[...el.querySelectorAll("tr[data-cmd]")].map(tr => ({Name:tr.dataset.cmd, Enabled:tr.querySelector(".cOn").checked, RoleIds:tr.querySelector(".cRoles").value.split(",").map(s=>s.trim()).filter(Boolean)})); return rows.filter(r => !r.Enabled || r.RoleIds.length); } if(type==="int") return parseInt(el.value)||0; if(type==="list"||type==="roles") return el.value.split(",").map(s=>s.trim()).filter(Boolean); return el.value; }
+const sCollect = () => JSON.stringify(SET_ALL.map(sRead));
+function renderSettings(){
+  if(!CFG) return;
+  let side = "", last = null;
+  SET_PAGES.forEach(p => {
+    if(p.g !== last){ side += p.g ? `<div class="grp">${p.g}</div>` : `<div class="sep"></div>`; last = p.g; }
+    side += `<button data-sp="${p.id}" class="${p.id===setPage?"on":""}"><span class="ic">${p.ic}</span>${p.name}</button>`;
+  });
+  side += `<div class="ver">MXB Server Manager <span class="sver"></span><br>Made by Aidyn</div>`;
+  $("#setSide").innerHTML = side;
+  SET_PAGES.forEach(p => {
+    let pg = $("#sp-"+p.id);
+    if(!pg){ pg = document.createElement("div"); pg.className = "spage"; pg.id = "sp-"+p.id; $("#setMain").appendChild(pg);
+      pg.innerHTML = `<h2 class="pt">${p.name}</h2>${p.desc?`<p class="pd">${p.desc}</p>`:""}<div class="sfields"></div>`;
+      const extra = $("#sx-"+p.id); if(extra) pg.appendChild(extra); }
+    pg.querySelector(".sfields").innerHTML = p.fields.map(f => sRow(f, getPath(CFG, f[0]))).join("");
+    pg.classList.toggle("on", p.id === setPage);
+  });
+  $$(".sver").forEach(e => e.textContent = ABOUT ? "v"+ABOUT.version : "");
+  setSnap = sCollect(); markDirty();
+  if(!DCMDS) loadCmds();
+}
+function showSetPage(id){ setPage = id; localStorage.setItem("setPage", id); $$("#setSide button").forEach(b => b.classList.toggle("on", b.dataset.sp===id)); $$(".spage").forEach(p => p.classList.toggle("on", p.id==="sp-"+id)); $("#setMain").scrollTop = 0; if(id==="about") showAbout(); }
+function markDirty(){
+  setDirty = sCollect() !== setSnap;
+  $("#saveBar").classList.toggle("show", setDirty); if(!setDirty) $("#saveBar").classList.remove("err");
+  const snap = JSON.parse(setSnap||"[]"); SET_ALL.forEach((f,i) => { const r = document.querySelector(`.srow[data-k="${f[0]}"]`); if(r) r.classList.toggle("changed", JSON.stringify(sRead(f)) !== JSON.stringify(snap[i])); });
+}
+$("#setSide").onclick = e => { const b = e.target.closest("[data-sp]"); if(b) showSetPage(b.dataset.sp); };
+$("#setMain").addEventListener("input", e => { if(e.target.closest(".sfields")) markDirty(); });
+$("#setMain").addEventListener("change", e => { if(e.target.closest(".sfields")) markDirty(); });
+$("#setReset").onclick = () => { setSnap = ""; renderSettings(); };
+$("#setSave").onclick = async () => {
+  for(const f of SET_ALL.filter(f => f[1]==="id")){ const v = sRead(f).trim(); if(v && !/^\d{15,22}$/.test(v)){ toast(`"${v}" isn't a Discord ID. Turn on Developer Mode, then right-click → Copy ID.`, true); showSetPage(SET_PAGES.find(p=>p.fields.includes(f)).id); return; } }
+  for(const r of sRead(["Discord.Commands","cmds"])){ const bad = r.RoleIds.find(x => !/^\d{15,22}$/.test(x)); if(bad){ toast(`/${r.Name}: "${bad}" isn't a role ID.`, true); showSetPage("discordperms"); return; } }
+  for(const f of SET_ALL.filter(f => f[1]==="roles")){ const bad = sRead(f).find(x => !/^\d{15,22}$/.test(x)); if(bad){ toast(`"${bad}" isn't a role ID. In Discord: right-click the role → Copy Role ID.`, true); showSetPage(SET_PAGES.find(p=>p.fields.includes(f)).id); return; } }
+  const vals = SET_ALL.map(f => [f[0], sRead(f)]);
+  setDirty = false;   // lets loadConfig() redraw the page after a successful save
+  const r = await saveConfig(c => vals.forEach(([k,v]) => setPath(c, k, v)), "Settings saved");
+  if(!r || !r.ok) markDirty();
+};
+// leaving the Settings tab with unsaved changes: Discord-style nudge
+const _showTab = showTab;
+showTab = function(id){ if(curTab==="settings" && id!=="settings" && setDirty){ const sb=$("#saveBar"); sb.classList.add("err","shake"); setTimeout(()=>sb.classList.remove("shake"),460); return; } _showTab(id); };
 function fieldHtml(prefix, [k,type,label,hint], val){
   const id = prefix+k;
   if(type==="bool") return `<label class="field"><span>${label}</span><select id="${id}"><option value="true" ${val?"selected":""}>On</option><option value="false" ${!val?"selected":""}>Off</option></select>${hint?`<span class="hint">${hint}</span>`:""}</label>`;
@@ -996,7 +1230,7 @@ function readField(prefix, [k,type]){ const el=$("#"+prefix+k); if(!el) return u
 async function loadConfig(){
   CFG = await api("/api/config");
   $("#relayForm").innerHTML = RELAY_FIELDS.map(f=>fieldHtml("rf_",f,CFG[f[0]])).join("");
-  $("#setForm").innerHTML = SET_FIELDS.map(f=>fieldHtml("sf_",f,CFG[f[0]])).join("");
+  if(!setDirty) renderSettings();
   $("#relayBlocked").value = (CFG.RelayBlocked||[]).join("\n"); $("#relayAllowed").value = (CFG.RelayAllowed||[]).join("\n");
   $("#sPub").textContent = CFG.PublicPort; $("#sInt").textContent = CFG.InternalPort;
 }
@@ -1004,12 +1238,47 @@ async function saveConfig(mut, msg){
   const c = JSON.parse(JSON.stringify(CFG)); mut(c);
   const r = await act("/api/config", c, msg);
   if(r && r.ok){ if(r.restartServer && confirm("Port/relay settings changed. Restart the server now so it uses the new game port?")) act("/api/server/restart",{}, "Restarting…"); await loadConfig(); }
+  return r;
 }
 $("#relaySave").onclick = () => saveConfig(c => RELAY_FIELDS.forEach(f=>c[f[0]]=readField("rf_",f)), "Protection settings saved");
 $("#relayRulesSave").onclick = () => saveConfig(c => { c.RelayBlocked = $("#relayBlocked").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean); c.RelayAllowed = $("#relayAllowed").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean); }, "IP rules saved");
-$("#setSave").onclick = () => saveConfig(c => SET_FIELDS.forEach(f=>c[f[0]]=readField("sf_",f)), "Settings saved");
 $("#elevate").onclick = async () => { if(!confirm("Restart the manager as administrator? Windows will ask for permission. The relay restarts too, so connected players may lag for a moment.")) return; const r = await act("/api/manager/elevate",{}); if(r&&r.ok){ toast("Restarting as administrator… this page reconnects by itself."); setTimeout(()=>location.reload(), 6000); } };
-onTab.settings = () => { loadConfig().then(loadLogKinds); $("#lgDir").textContent = ""; };
+onTab.settings = () => { loadConfig().then(loadLogKinds); $("#lgDir").textContent = ""; showSetPage(setPage); };
+
+// ---------- about, links, update check (footer + Settings → Updates & About)
+var ABOUT = null;
+async function loadAbout(){
+  try{ ABOUT = await api("/api/about"); }catch{ return; }
+  $("#fVer").textContent = "v" + ABOUT.version; $("#abVer").textContent = ABOUT.version;
+  $$(".sver").forEach(e => e.textContent = "v" + ABOUT.version);
+  for(const [id, href] of [["fDiscord",ABOUT.discord],["abDiscord",ABOUT.discord],["fGithub",ABOUT.github],["abGithub",ABOUT.github],["fEmail","mailto:"+ABOUT.email],["abEmail","mailto:"+ABOUT.email]]) $("#"+id).href = href;
+  $("#abEmailTxt").textContent = ABOUT.email + " · suggestions & bug reports"; $("#fEmail").title = ABOUT.email;
+}
+function showAbout(){ if(ABOUT) $("#abVer").textContent = ABOUT.version; }
+async function checkUpdate(manual){
+  const btn = $("#updCheck");
+  if(manual){ btn.disabled = true; $("#updSub").textContent = "Checking GitHub…"; }
+  let r; try{ r = await api("/api/update/check", manual ? {} : undefined); }catch(e){ r = {ok:false, error:e.message}; }
+  btn.disabled = false;
+  if(!r.ok){ $("#updTitle").textContent = "Couldn't check for updates"; $("#updSub").textContent = r.error; if(manual) toast(r.error, true); return; }
+  $("#updPill").style.display = r.newer ? "" : "none";
+  if(r.newer){
+    $("#updTitle").textContent = `Version ${r.latest} is available`;
+    $("#updSub").textContent = `You have ${r.current}. Download it from GitHub and run its Install.bat. Your settings, players, bans and stats are kept.`;
+    btn.textContent = "Download update"; btn.onclick = () => window.open(r.url, "_blank");
+    $("#updNotes").innerHTML = r.notes ? `<div class="note small" style="white-space:pre-wrap;margin-top:10px"><b>What's new in ${esc(r.name||r.latest)}</b>\n${esc(r.notes)}</div>` : "";
+    if(manual) toast("Update available: " + r.latest);
+  } else {
+    $("#updTitle").textContent = r.none ? "No releases published yet" : "You're up to date";
+    $("#updSub").textContent = r.none ? `You have ${r.current}. Nothing has been released on GitHub yet.` : `You have the latest version (${r.current}).`;
+    btn.textContent = "Check again"; btn.onclick = () => checkUpdate(true); $("#updNotes").innerHTML = "";
+    if(manual) toast(r.none ? "No releases on GitHub yet" : `You're up to date (${r.current})`);
+  }
+}
+$("#updCheck").onclick = () => checkUpdate(true);
+$("#fUpd").onclick = () => { showTab("settings"); if(curTab==="settings"){ showSetPage("about"); checkUpdate(true); } };
+$("#updPill").onclick = () => { showTab("settings"); if(curTab==="settings") showSetPage("about"); };
+loadAbout(); setTimeout(() => checkUpdate(false), 4000);
 
 // ---------- PC network
 let conns = [];
@@ -1242,9 +1511,6 @@ const DC_FIELDS = [
   ["Enabled","bool","Run the Discord bot","Turns on by itself when you save a new token. Set to Off to take the bot offline."],
   ["BotToken","secret","Bot token","Stored only on this PC, never shown again after saving"],
   ["GuildId","text","Server (guild) ID","Slash commands are added to this Discord server"],
-  ["AdminRoleIds","list","Admin role IDs (comma separated)","/ban /unban /restart /console plus everything below"],
-  ["ModRoleIds","list","Moderator role IDs (comma separated)","/warn /unwarn /kick /tempban /punishments /say"],
-  ["PublicCommands","bool","Let everyone use /status /players /player /leaderboard /results","Off = moderators and admins only"],
   ["ShowPresence","bool","Show player count as the bot's status","e.g. \"Watching 3 riders · Dreamland\""],
 ];
 function dcFieldHtml([k,type,label,hint], val){

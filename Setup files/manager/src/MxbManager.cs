@@ -30,7 +30,10 @@ namespace MxbManager
         public bool RelayEnabled = true;        // run the traffic relay on PublicPort
         public int InternalPort = 54212;        // game listens here when relay is on
         public int WebPort = 8770;
-        public bool OpenBrowser = true;
+        public bool OpenBrowser = true;          // open the control panel when the manager starts
+        public bool AppWindow = true;            // control panel in its own app window (WebView2) instead of the browser
+        public bool HideManagerConsole = false;  // run the manager's console window in the background (tray icon)
+        public bool HideServerWindow = false;    // run the dedicated server's window in the background
         public bool AutoStartServer = false;
         public bool AutoPortMap = true;   // open the UDP ports on the router automatically (UPnP / NAT-PMP)
         public string JoinName = "";       // what players call the server (used in the join file / message)
@@ -53,8 +56,8 @@ namespace MxbManager
         public string BanJoinMessage = "{name}, you are BANNED by {admin}|Reason: {reason}|Expires: {expires}";
         // Chat only shows on track (not while loading or in the pits), so: wait for loading, repeat the notice
         // so they see it once they ride out, and only remove them after loading is surely done (kicking mid-load hangs their game).
-        public int BanNoticeDelaySec = 20;       // wait for their game to finish loading before the message
-        public int BanNoticeSeconds = 15;        // time to read the message before they're removed
+        public int BanNoticeDelaySec = 25;       // wait for their game to finish loading before the message
+        public int BanNoticeSeconds = 5;         // time to read the message before they're removed (30 s after joining in total)
         public int BanNoticeRepeatSec = 0;       // 0 = send the message once
         public string PermExpiresText = "1/1/3000";
         public string WhitelistReloadCmd = "!whitelist update";
@@ -62,6 +65,7 @@ namespace MxbManager
         public string WhitelistFile = "whitelist.txt";
         public string BlacklistFile = "blacklist.txt";
         public bool BanAlsoBlacklist = true;
+        public bool WhitelistOnly = false;       // only players in the whitelist file can join
         public string ModsDir;
         public int FlowIdleSec = 30;
         public int FloodPps = 0;                // 0 = off
@@ -248,10 +252,7 @@ namespace MxbManager
         public static void Event(string level, string cat, string msg)
         {
             string line = Stamp() + " " + level.ToUpper().PadRight(5) + " [" + cat + "] " + msg;
-            var old = Console.ForegroundColor;
-            Console.ForegroundColor = level == "error" || level == "alert" ? ConsoleColor.Red : level == "warn" ? ConsoleColor.Yellow : netCats.Contains(cat) ? ConsoleColor.Cyan : ConsoleColor.Gray;
-            Console.WriteLine(line.Substring(11));
-            Console.ForegroundColor = old;
+            Con.Write(level == "error" || level == "alert" ? ConsoleColor.Red : level == "warn" ? ConsoleColor.Yellow : netCats.Contains(cat) ? ConsoleColor.Cyan : ConsoleColor.Gray, line.Substring(11));
             Write("events", line);
             if (level == "error" || level == "alert") Write("errors", line);
             if (netCats.Contains(cat)) Write("network", line);
@@ -263,8 +264,7 @@ namespace MxbManager
         {
             if (Program.Cfg == null || !Program.Cfg.DebugLogging || !Enabled("debug")) return;
             string line = Stamp() + " DEBUG [" + cat + "] " + msg;
-            var old = Console.ForegroundColor; Console.ForegroundColor = ConsoleColor.DarkGray;
-            Console.WriteLine(line.Substring(11)); Console.ForegroundColor = old;
+            Con.Write(ConsoleColor.DarkGray, line.Substring(11));
             Write("debug", line);
         }
 
@@ -308,6 +308,29 @@ namespace MxbManager
         [DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr h);
+        [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int cmd);
+        delegate bool EnumProc(IntPtr h, IntPtr l);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+
+        /// <summary>The process's top-level window that has an Edit box (the server console), visible or hidden.
+        /// Process.MainWindowHandle can't be used: it is 0 while the window is hidden.</summary>
+        public static IntPtr ConsoleWindowOf(int pid)
+        {
+            IntPtr found = IntPtr.Zero;
+            EnumWindows((h, l) =>
+            {
+                uint p; GetWindowThreadProcessId(h, out p);
+                if (p != pid || GetWindow(h, 4 /*GW_OWNER*/) != IntPtr.Zero) return true;
+                if (FindWindowEx(h, IntPtr.Zero, "Edit", null) == IntPtr.Zero) return true;
+                found = h; return false;
+            }, IntPtr.Zero);
+            return found;
+        }
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr SendMessageTimeout(IntPtr h, int m, IntPtr w, StringBuilder l, int flags, int timeout, out IntPtr result);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -358,6 +381,8 @@ namespace MxbManager
         public long BanUntil;       // temp bans: epoch ms
         public string BanBy;        // admin who banned them
         public int BlockedJoins;    // times they tried to join while banned
+        public string DiscordId; public string DiscordName; public long LinkedAt;
+        public bool RoleWhitelisted;   // added to the whitelist because of a Discord role (removed again when the role goes)   // linked Discord account (/link)
         public List<Sanction> Sanctions = new List<Sanction>();
         public List<NameUse> NameHistory = new List<NameUse>();
         public List<SessionRec> Sessions = new List<SessionRec>();
@@ -457,8 +482,10 @@ namespace MxbManager
                 foreach (var r in History.Values.Where(x => x.BanType == "session"))
                 {
                     r.BanType = null; r.BanReason = null; r.BannedAt = 0;
-                    r.Sanctions.Add(new Sanction { Id = NewId(), T = U.Now(), Action = "unban", Reason = "Ban lasted until server restart", Name = r.Names.LastOrDefault(), Guid = r.Guid, Source = "auto" });
+                    var un = new Sanction { Id = NewId(), T = U.Now(), Action = "unban", Reason = "Ban lasted until server restart", Name = r.Names.LastOrDefault(), Guid = r.Guid, Source = "auto" };
+                    r.Sanctions.Add(un);
                     historyDirty = true;
+                    try { DiscordBot.OnSanction(un); } catch { }
                 }
             }
         }
@@ -521,7 +548,7 @@ namespace MxbManager
                 // record removals the manager didn't cause (polls, ping, anti-cheat, an admin in game chat)
                 if (reason.StartsWith("Ban") || reason.StartsWith("Eject") || reason.Contains("Cheat"))
                 {
-                    bool ours = r.Sanctions.Any(x => (x.Source == "manager" || x.Source == "auto" || x.Source == "discord") && U.Now() - x.T < 15000 && x.Action != "warn");
+                    bool ours = r.Sanctions.Any(x => (x.Source == "manager" || x.Source == "auto" || x.Source == "discord" || x.Source == "in-game") && U.Now() - x.T < 15000 && x.Action != "warn");
                     if (!ours)
                     {
                         bool admin = reason.Contains("(Admin)");
@@ -550,12 +577,10 @@ namespace MxbManager
                 Track(text, cat);
             }
             Log.Write("console", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [" + cat + "] " + text);
-            var oldc = Console.ForegroundColor;
-            Console.ForegroundColor = cat == "join" ? ConsoleColor.Green : cat == "ban" || cat == "kick" || cat == "cheat" ? ConsoleColor.Red : cat == "chat" ? ConsoleColor.Cyan : ConsoleColor.White;
-            Console.WriteLine(DateTime.Now.ToString("HH:mm:ss.fff") + " GAME  [" + cat + "] " + text);
-            Console.ForegroundColor = oldc;
+            Con.Write(cat == "join" ? ConsoleColor.Green : cat == "ban" || cat == "kick" || cat == "cheat" ? ConsoleColor.Red : cat == "chat" ? ConsoleColor.Cyan : ConsoleColor.White, DateTime.Now.ToString("HH:mm:ss.fff") + " GAME  [" + cat + "] " + text);
             if (Replaying) return;   // old lines re-read after the manager restarted: already handled last time
             var lh = LineAdded; if (lh != null) try { lh(cat, text); } catch { }
+            if (cat == "chat") { var tx = text; ThreadPool.QueueUserWorkItem(delegate { try { Links.OnChat(tx); } catch (Exception e) { Log.Error("links", "chat command failed: " + e.Message); } }); }
             if (cat == "ban" || cat == "kick" || cat == "cheat") Events.Add("warn", "game", text);
             foreach (var k in Program.Cfg.AlertKeywords)
                 if (!string.IsNullOrWhiteSpace(k) && text.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0) { Events.Add("alert", "keyword", "\"" + k + "\" seen: " + text); break; }
@@ -630,6 +655,7 @@ namespace MxbManager
             if (r.Sessions.Count > 500) r.Sessions.RemoveAt(0);
             historyDirty = true;
             Log.Write("players", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " JOIN  #" + p.Num + " " + p.Name + " GUID " + p.Guid + (p.Spectator ? " (spectator)" : ""));
+            if (r.BanType == null && Program.Cfg.WhitelistOnly) { var wp = p; ThreadPool.QueueUserWorkItem(delegate { Punish.EnforceWhitelist(wp); }); }
             if (r.BanType != null)
             {
                 if (Program.Cfg.BanNoticeOnJoin || r.BanType == "session") { var pp = p; ThreadPool.QueueUserWorkItem(delegate { Punish.EnforceOnJoin(pp); }); }
@@ -674,6 +700,7 @@ namespace MxbManager
             string msg = label + " " + (name ?? "?") + " (GUID " + (guid ?? "?") + ")" + (string.IsNullOrEmpty(reason) ? "" : " reason: " + reason) + (string.IsNullOrEmpty(by) ? "" : " by " + by) + (source != null && source != "manager" ? " [" + source + "]" : "");
             Events.Add(action == "unban" || action == "unwarn" ? "info" : "warn", "players", msg);
             Log.Write("bans", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + msg);
+            try { DiscordBot.OnSanction(s); } catch { }   // linked players: Banned role + DM
             return s;
         }
 
@@ -750,7 +777,7 @@ namespace MxbManager
             return "?";
         }
 
-        static string TypeText(string banType, long seconds)
+        public static string TypeText(string banType, long seconds)
         {
             if (banType == "temp") return "temp banned for " + FormatSeconds(seconds);
             if (banType == "perm") return "permanently banned";
@@ -818,6 +845,45 @@ namespace MxbManager
             Server.SendCommand(c.KickCmd.Replace("{name}", on.Name).Replace("{num}", on.Num.ToString()).Replace("{guid}", on.Guid ?? ""), "ban");
         }
 
+        // Whitelist-only mode: players who are not on the whitelist are told why, then removed (backs up the game's own whitelist).
+        public static void EnforceWhitelist(OnlinePlayer p)
+        {
+            var c = Program.Cfg;
+            if (!c.WhitelistOnly || p == null || p.Guid == null) return;
+            Func<bool> inFile = () => Api.ReadList(GameFiles.SafeServerPath(c.WhitelistFile)).Any(e => p.Guid.Equals(e.Guid, StringComparison.OrdinalIgnoreCase));
+            // a whitelisted Discord role counts too (checked again after they link while waiting)
+            Func<bool> listed = () => inFile() || Links.HasWhitelistRole(ServerLog.GetRecord(p.Guid)) == true;
+            if (listed()) { if (Links.RoleWhitelistOn()) ThreadPool.QueueUserWorkItem(delegate { try { Links.SyncRoleWhitelist(); } catch { } }); return; }
+            lock (enforcing) { if (!enforcing.Add(p.Guid)) return; }
+            try
+            {
+                int wait = Math.Max(5, Math.Min(120, c.BanNoticeDelaySec)), read = Math.Max(5, Math.Min(120, c.BanNoticeSeconds));
+                Events.Add("warn", "players", p.Name + " (GUID " + p.Guid + ") is not on the whitelist - removing in " + (wait + read) + " s");
+                long start = U.Now(), limit = (wait + read) * 1000L, lastCheck = 0;
+                bool told = false;
+                while (U.Now() - start < limit)
+                {
+                    Thread.Sleep(500);
+                    if (!ServerLog.OnlineList().Any(x => x.Guid == p.Guid) || !c.WhitelistOnly) return;
+                    if (U.Now() - lastCheck >= 3000) { lastCheck = U.Now(); if (listed()) { if (Links.RoleWhitelistOn()) Links.SyncRoleWhitelist(); return; } }
+                    // they typed !link: give them time to finish it in Discord (up to 5 minutes)
+                    if (Links.RoleWhitelistOn() && Links.HasPendingCode(p.Guid)) limit = Math.Min(300000L, Math.Max(limit, U.Now() - start + 15000));
+                    if (!told && U.Now() - start >= wait * 1000L)
+                    {
+                        told = true;
+                        var T = (c.Discord ?? new DiscordConfig()).Texts ?? new BotTexts();
+                        string msg = Links.RoleWhitelistOn() && string.IsNullOrEmpty((ServerLog.GetRecord(p.Guid) ?? new PlayerRecord()).DiscordId) ? T.WhitelistLinkChat : T.WhitelistChat;
+                        foreach (var l in Links.Fill(msg, new Dictionary<string, string> { { "name", p.Name } }).Split('|').Select(x => x.Trim()).Where(x => x.Length > 0)) Server.SendCommand(l, "whitelist");
+                    }
+                }
+                var on = ServerLog.OnlineList().FirstOrDefault(x => x.Guid == p.Guid);
+                if (on == null) return;
+                lock (enforced) enforced[p.Guid] = U.Now();
+                Server.SendCommand(c.KickCmd.Replace("{name}", on.Name).Replace("{num}", on.Num.ToString()).Replace("{guid}", on.Guid ?? ""), "whitelist");
+            }
+            finally { lock (enforcing) enforcing.Remove(p.Guid); }
+        }
+
         // Notice mode keeps our bans OUT of the game's blacklist (otherwise the game refuses them before we can say why).
         // When the manager closes, they're written back in so banned players stay out while it isn't running.
         public static void SyncBlacklist(bool forceAll)
@@ -827,13 +893,16 @@ namespace MxbManager
             bool changed = false;
             var p = GameFiles.SafeServerPath(c.BlacklistFile);
             var current = new HashSet<string>(Api.ReadList(p).Select(e => e.Guid ?? ""), StringComparer.OrdinalIgnoreCase);
+            bool any = false;
             foreach (var r in ServerLog.BannedPlayers().Where(x => x.BanType == "temp" || x.BanType == "perm"))
             {
                 bool has = current.Contains(r.Guid);
-                if (include && !has) { if (Api.AddToList(c.BlacklistFile, r.Guid, r.Names.LastOrDefault()) == "ok") changed = true; }
-                if (!include && has) { if (Api.RemoveFromList(c.BlacklistFile, r.Guid) == "ok") changed = true; }
+                bool inc = include || DiscordBot.LinkedBanApplies(r.Guid);   // linked players are refused at the door and told on Discord
+                if (inc) any = true;
+                if (inc && !has) { if (Api.AddToList(c.BlacklistFile, r.Guid, r.Names.LastOrDefault()) == "ok") changed = true; }
+                if (!inc && has) { if (Api.RemoveFromList(c.BlacklistFile, r.Guid) == "ok") changed = true; }
             }
-            if (include) GameFiles.EnsureIniKey("connection", "blacklist", c.BlacklistFile);
+            if (include || any) GameFiles.EnsureIniKey("connection", "blacklist", c.BlacklistFile);
             if (changed && Server.Running) Server.SendCommand(c.BlacklistReloadCmd, "manager");
         }
 
@@ -949,8 +1018,10 @@ namespace MxbManager
                 Say(Chat(c.BanAnnounce, p.Name, by, reason, banType, seconds, sanc != null ? sanc.Until : 0), "ban");
                 NoticeDelay();
             }
-            // 2) blacklist (so it survives restarts) - unless the manager shows banned players why when they rejoin
-            if (kind != "ban-session" && !c.BanNoticeOnJoin)
+            // 2) blacklist (so it survives restarts) - unless the manager shows banned players why when they rejoin.
+            //    Players with a linked Discord account are always refused at the door: they are told on Discord instead.
+            bool viaDiscord = DiscordBot.LinkedBanApplies(guid);
+            if (kind != "ban-session" && (!c.BanNoticeOnJoin || viaDiscord))
             {
                 if (GameFiles.EnsureIniKey("connection", "blacklist", c.BlacklistFile))
                     Events.Add("info", "config", "Added blacklist=" + c.BlacklistFile + " to server.ini [connection] so the game loads the blacklist on start");
@@ -964,7 +1035,7 @@ namespace MxbManager
                 // The game's own ban (!eject) lives in memory until the server process restarts and can't be lifted,
                 // so it's only used for "until restart" bans.
                 // In notice mode the manager enforces every ban type itself (so even "until restart" bans can show why).
-                string cmd = kind == "ban-session" && !c.BanNoticeOnJoin ? c.BanCmd : c.KickCmd;
+                string cmd = kind == "ban-session" && (!c.BanNoticeOnJoin || viaDiscord) ? c.BanCmd : c.KickCmd;
                 string r2 = Server.SendCommand(cmd.Replace("{name}", p.Name).Replace("{num}", p.Num.ToString()).Replace("{guid}", guid), source);
                 if (r2 != "ok") return "Recorded, but the in-game ban failed: " + r2;
             }
@@ -1108,6 +1179,8 @@ namespace MxbManager
                 // ShellExecute so the game does NOT inherit the manager's sockets (web UI + relay ports);
                 // otherwise they stay held by mxbikes.exe after the manager closes.
                 psi.UseShellExecute = true;
+                // start it hidden straight away instead of flashing up first (Tick() keeps it in line with the setting)
+                if (c.HideServerWindow) psi.WindowStyle = ProcessWindowStyle.Hidden;
                 try { proc = Process.Start(psi); }
                 catch (Exception e) { return "Failed to start: " + e.Message; }
                 RunningPort = port; StartedAt = U.Now(); WantRunning = true;
@@ -1147,8 +1220,7 @@ namespace MxbManager
                     string how = null;
                     try
                     {
-                        p.Refresh();
-                        var quit = Win.FindWindowEx(p.MainWindowHandle, IntPtr.Zero, "Button", "Quit");
+                        var quit = Win.FindWindowEx(Window(p), IntPtr.Zero, "Button", "Quit");
                         if (quit != IntPtr.Zero)
                         {
                             Win.PostMessage(quit, 0x00F5 /*BM_CLICK*/, IntPtr.Zero, IntPtr.Zero);
@@ -1158,7 +1230,7 @@ namespace MxbManager
                     }
                     catch (Exception e) { Log.Debug("server", "Quit click failed: " + e.Message); }
                     // 2) close the window, 3) force kill
-                    if (how == null) { p.CloseMainWindow(); if (p.WaitForExit(5000)) how = "window close"; }
+                    if (how == null) { var w = Window(p); if (w != IntPtr.Zero) Win.PostMessage(w, 0x0010 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero); else p.CloseMainWindow(); if (p.WaitForExit(5000)) how = "window close"; }
                     if (how == null) { p.Kill(); p.WaitForExit(5000); how = "forced kill (players were not notified)"; }
                     Log.Debug("server", "Server process ended via " + how);
                     if (how.StartsWith("forced")) Events.Add("warn", "server", "Server didn't close by itself and was force-killed; connected players may hang until they time out.");
@@ -1178,13 +1250,41 @@ namespace MxbManager
             return Start();
         }
 
+        static IntPtr wnd; static int wndPid;
+        /// <summary>The server's console window, found once per process (works while it's hidden).</summary>
+        static IntPtr Window(Process p)
+        {
+            if (p == null) return IntPtr.Zero;
+            try
+            {
+                if (wnd != IntPtr.Zero && wndPid == p.Id && Win.IsWindow(wnd)) return wnd;
+                var h = Win.ConsoleWindowOf(p.Id);
+                if (h != IntPtr.Zero) { wnd = h; wndPid = p.Id; }
+                return h;
+            }
+            catch { return IntPtr.Zero; }
+        }
+
+        static void ApplyWindowSetting(Process p, bool hide)
+        {
+            var h = Window(p);
+            if (h == IntPtr.Zero) return;
+            bool vis = Win.IsWindowVisible(h);
+            if (hide && vis) { Win.ShowWindow(h, 0 /*SW_HIDE*/); Log.Debug("server", "Server window hidden (runs in the background)"); }
+            else if (!hide && !vis) { Win.ShowWindow(h, 4 /*SW_SHOWNOACTIVATE*/); Log.Debug("server", "Server window shown"); }
+        }
+
+        /// <summary>Called when the manager closes: a hidden server window would otherwise be impossible to reach.</summary>
+        public static void ShowWindowOnExit()
+        {
+            try { var p = Proc; if (p != null && !p.HasExited) ApplyWindowSetting(p, false); } catch { }
+        }
+
         static bool FindEdits()
         {
             var p = Proc;
             if (p == null) return false;
-            try { p.Refresh(); } catch { return false; }
-            IntPtr h;
-            try { h = p.MainWindowHandle; } catch { return false; }
+            IntPtr h = Window(p);
             if (h == IntPtr.Zero) return false;
             var e1 = Win.FindWindowEx(h, IntPtr.Zero, "Edit", null);
             if (e1 == IntPtr.Zero) return false;
@@ -1262,11 +1362,14 @@ namespace MxbManager
             }
             catch { }
 
-            // Hang detection
+            // Show / hide the server window to match the setting
+            ApplyWindowSetting(p, c.HideServerWindow);
+
+            // Hang detection (IsHungAppWindow also works while the window is hidden; Process.Responding doesn't)
             try
             {
-                p.Refresh();
-                bool resp = p.Responding;
+                var hw = Window(p);
+                bool resp = hw == IntPtr.Zero || !Win.IsHungAppWindow(hw);
                 if (!resp) { if (hungSince == 0) hungSince = U.Now(); if (!Hung && U.Now() - hungSince > 30000) { Hung = true; Events.Add("error", "server", "Server window has not responded for 30 s"); } }
                 else { if (Hung) Events.Add("info", "server", "Server is responding again"); hungSince = 0; Hung = false; }
             }
@@ -1970,6 +2073,22 @@ namespace MxbManager
             return WriteWithBackup(p, string.Join("\n", lines) + "\n") == "ok";
         }
 
+        // Removes key= from [section] of server.ini. Returns true if the file changed.
+        public static bool RemoveIniKey(string section, string key)
+        {
+            string p = Path.Combine(Program.Cfg.ServerDir, "server.ini");
+            if (!File.Exists(p)) return false;
+            var lines = File.ReadAllLines(p).ToList();
+            string cur = null; bool changed = false;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var m = Regex.Match(lines[i].Trim(), @"^\[(.+)\]$");
+                if (m.Success) { cur = m.Groups[1].Value.Trim().ToLower(); continue; }
+                if (cur == section && Regex.IsMatch(lines[i], @"^\s*" + Regex.Escape(key) + @"\s*=", RegexOptions.IgnoreCase)) { lines.RemoveAt(i); i--; changed = true; }
+            }
+            return changed && WriteWithBackup(p, string.Join("\n", lines) + "\n") == "ok";
+        }
+
         public static string SafeServerPath(string name)
         {
             if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains("..")) return null;
@@ -2062,6 +2181,12 @@ namespace MxbManager
                             ctype = "text/html; charset=utf-8";
                             string html = File.ReadAllText(Path.Combine(Program.ManagerDir, "www", "index.html"));
                             payload = Encoding.UTF8.GetBytes(html.Replace("__TOKEN__", Token));
+                        }
+                        else if (path == "/favicon.ico" || path == "/app.ico")
+                        {
+                            string ico = Path.Combine(Program.ManagerDir, "app.ico");
+                            if (File.Exists(ico)) { payload = File.ReadAllBytes(ico); ctype = "image/x-icon"; }
+                            else { status = 404; payload = new byte[0]; }
                         }
                         else if (path.StartsWith("/logs/"))
                         {
@@ -2272,6 +2397,11 @@ namespace MxbManager
                         return Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(f => new FileInfo(f)).OrderByDescending(f => f.LastWriteTimeUtc).Take(300)
                             .Select(f => new { name = f.FullName.Substring(dir.Length).TrimStart('\\').Replace('\\', '/'), size = f.Length, modified = (long)(f.LastWriteTimeUtc - new DateTime(1970, 1, 1)).TotalMilliseconds }).ToList();
                     }
+                case "/api/about": return AppInfo.About();
+                case "/api/update/check": return Updates.Check(method == "POST");
+                case "/api/ui/show":   // used by "MXB Manager.exe" when the manager is already running
+                    Program.OpenUi(Program.UiUrl ?? "http://127.0.0.1:" + c.WebPort + "/");
+                    return Ok();
                 case "/api/config":
                     if (method == "POST") return SaveConfig(body);
                     {
@@ -2323,12 +2453,51 @@ namespace MxbManager
             if (string.IsNullOrWhiteSpace(n.DefaultAdmin)) n.DefaultAdmin = "Admin";
             if (string.IsNullOrWhiteSpace(n.PermExpiresText)) n.PermExpiresText = "1/1/3000";
             bool noticeChanged = n.BanNoticeOnJoin != c.BanNoticeOnJoin;
+            if (n.Discord.CommandRoleIds == null) n.Discord.CommandRoleIds = new List<string>();
+            foreach (var id in n.Discord.CommandRoleIds.Concat(n.Discord.AdminRoleIds ?? new List<string>()).Concat(n.Discord.ModRoleIds ?? new List<string>()))
+                if (!Regex.IsMatch(id ?? "", @"^\d{15,22}$")) return new { ok = false, error = "\"" + id + "\" isn't a Discord role ID. Right-click the role (Developer Mode on) → Copy Role ID." };
+            var d = n.Discord;
+            if (d.Commands == null) d.Commands = new List<CommandRule>();
+            d.Commands = d.Commands.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Name)).GroupBy(x => x.Name.Trim().ToLower()).Select(g => g.Last()).ToList();
+            foreach (var rule in d.Commands)
+            {
+                rule.Name = rule.Name.Trim().ToLower();
+                rule.RoleIds = (rule.RoleIds ?? new List<string>()).Select(x => (x ?? "").Trim()).Where(x => x.Length > 0).ToList();
+                foreach (var id in rule.RoleIds)
+                    if (!Regex.IsMatch(id, @"^\d{15,22}$")) return new { ok = false, error = "/" + rule.Name + ": \"" + id + "\" isn't a Discord role ID." };
+            }
+            foreach (var kv in new[] { new[] { "Linked role", d.LinkedRoleId }, new[] { "Banned role", d.BannedRoleId }, new[] { "Ban notice channel", d.BanNoticeChannelId } })
+            {
+                string v = (kv[1] ?? "").Trim();
+                if (v.Length > 0 && !Regex.IsMatch(v, @"^\d{15,22}$")) return new { ok = false, error = kv[0] + ": \"" + v + "\" isn't a Discord ID (right-click → Copy ID with Developer Mode on)." };
+            }
+            d.LinkedRoleId = (d.LinkedRoleId ?? "").Trim(); d.BannedRoleId = (d.BannedRoleId ?? "").Trim(); d.BanNoticeChannelId = (d.BanNoticeChannelId ?? "").Trim();
+            if (d.Texts == null) d.Texts = new BotTexts();
+            if (d.Card == null) d.Card = new CardLayout();
+            d.WhitelistRoleIds = (d.WhitelistRoleIds ?? new List<string>()).Select(x => (x ?? "").Trim()).Where(x => x.Length > 0).ToList();
+            foreach (var id in d.WhitelistRoleIds) if (!Regex.IsMatch(id, @"^\d{15,22}$")) return new { ok = false, error = "Whitelisted role: \"" + id + "\" isn't a Discord role ID." };
+            if (d.Texts.WhitelistLinkChat == null) d.Texts.WhitelistLinkChat = new BotTexts().WhitelistLinkChat;
+            bool whitelistChanged = n.WhitelistOnly != c.WhitelistOnly || (n.WhitelistOnly && string.Join(",", d.WhitelistRoleIds) != string.Join(",", (discordBefore != null ? discordBefore.WhitelistRoleIds : null) ?? new List<string>()));
+            bool linkedChanged = discordBefore == null || d.LinkedBans != discordBefore.LinkedBans || d.Enabled != discordBefore.Enabled || d.BotToken != discordBefore.BotToken;
             Program.Cfg = n;
             Program.SaveConfig();
             Events.Add("info", "config", "Manager settings saved");
+            if (n.HideManagerConsole != c.HideManagerConsole) AppWindow.ApplyConsole();   // shows or removes the console window
             if (relayChanged || n.AutoPortMap != c.AutoPortMap) PortMap.Retry();
             try { DiscordBot.OnConfigSaved(discordBefore); } catch (Exception e) { Events.Add("error", "discord", "Discord restart failed: " + e.Message); }
-            if (noticeChanged) ThreadPool.QueueUserWorkItem(delegate { try { Punish.SyncBlacklist(false); } catch (Exception e) { Events.Add("error", "config", "Blacklist sync failed: " + e.Message); } });
+            if (whitelistChanged)
+            {
+                try
+                {
+                    if (n.WhitelistOnly && !Links.RoleWhitelistOn()) GameFiles.EnsureIniKey("connection", "whitelist", n.WhitelistFile);
+                    else GameFiles.RemoveIniKey("connection", "whitelist");
+                }
+                catch (Exception e) { Events.Add("error", "config", "Couldn't update server.ini whitelist setting: " + e.Message); }
+                Events.Add("info", "config", "Whitelist-only mode " + (n.WhitelistOnly ? "ON - players not on the whitelist are removed" : "off"));
+                ThreadPool.QueueUserWorkItem(delegate { try { Links.SyncRoleWhitelist(); } catch (Exception e) { Log.Debug("links", "role whitelist: " + e.Message); } });
+                if (n.WhitelistOnly) foreach (var op in ServerLog.OnlineList()) { var wp = op; ThreadPool.QueueUserWorkItem(delegate { Punish.EnforceWhitelist(wp); }); }
+            }
+            if (noticeChanged || linkedChanged) ThreadPool.QueueUserWorkItem(delegate { try { Punish.SyncBlacklist(false); } catch (Exception e) { Events.Add("error", "config", "Blacklist sync failed: " + e.Message); } });
             if (relayChanged)
             {
                 Relay.Start();
@@ -2388,6 +2557,8 @@ namespace MxbManager
                     ServerLog.SetNote(guid, S(b, "text")); return Ok();
                 case "forget":
                     ServerLog.ForgetPlayer(guid); return Ok();
+                case "unlink":
+                    return R(Links.Unlink(ServerLog.GetRecord(guid), by));
             }
             return R("Unknown action.");
         }
@@ -2453,7 +2624,7 @@ namespace MxbManager
     // ------------------------------------------------------------------ main
     public static class Program
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public static Config Cfg;
         public static string ManagerDir;
         static string cfgPath;
@@ -2490,12 +2661,14 @@ namespace MxbManager
         [STAThread]
         public static int Main(string[] args)
         {
-            Console.Title = "MXB Server Manager";
             string exeDir = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
             ManagerDir = Directory.Exists(Path.Combine(exeDir, "www")) ? exeDir : Path.GetDirectoryName(exeDir);
             cfgPath = Path.Combine(ManagerDir, "config.json");
             try { Cfg = File.Exists(cfgPath) ? U.Json().Deserialize<Config>(File.ReadAllText(cfgPath)) : new Config(); }
-            catch (Exception e) { Console.WriteLine("config.json is invalid (" + e.Message + "), using defaults."); Cfg = new Config(); }
+            catch (Exception e) { Cfg = new Config(); Con.Show(); Console.WriteLine("config.json is invalid (" + e.Message + "), using defaults."); }
+            // The manager is a window-less program: its console exists only while "run in the background" is off
+            // (Windows Terminal ignores requests to hide a console, so it is created and removed instead).
+            if (!Cfg.HideManagerConsole) Con.Show();
             if (string.IsNullOrEmpty(Cfg.ServerDir)) Cfg.ServerDir = Path.GetDirectoryName(ManagerDir);
             if (string.IsNullOrEmpty(Cfg.ModsDir)) Cfg.ModsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"PiBoSo\MX Bikes\mods");
             if (Cfg.RelayBlocked == null) Cfg.RelayBlocked = new List<string>();
@@ -2515,12 +2688,14 @@ namespace MxbManager
             if (Cfg.BanNoticeSeconds == 12 || Cfg.BanNoticeSeconds == 60) Cfg.BanNoticeSeconds = 15;
             if (Cfg.BanNoticeRepeatSec == 8) Cfg.BanNoticeRepeatSec = 0;
             if (Cfg.BanNoticeDelaySec == 15) Cfg.BanNoticeDelaySec = 20;
+            // old defaults (20 s wait + 15 s to read) -> message 25 s after joining, removed 5 s later
+            if (Cfg.BanNoticeDelaySec == 20 && Cfg.BanNoticeSeconds == 15) { Cfg.BanNoticeDelaySec = 25; Cfg.BanNoticeSeconds = 5; }
             if (Cfg.WarnLimitMessage == "{name} reached {limit} warnings - {action}") Cfg.WarnLimitMessage = "{name} reached {limit} warnings";
             SaveConfig();
 
             Log.Init(ManagerDir);
             Log.Cleanup(Cfg.LogRetentionDays);
-            Console.CancelKeyPress += (s, e) => { Events.Add("info", "manager", "Manager closed with Ctrl+C"); };
+
             ServerLog.Init(ManagerDir);
             Stats.Init(ManagerDir);
             if (Cfg.Discord == null) Cfg.Discord = new DiscordConfig();
@@ -2535,6 +2710,7 @@ namespace MxbManager
                 catch (Exception e)
                 {
                     if (waitPort && i < 20) { Thread.Sleep(500); continue; }
+                    Con.Show();   // it may be running in the background
                     Console.WriteLine("Could not open web UI port " + Cfg.WebPort + ": " + e.Message + "\r\nIs the manager already running? Press Enter to exit.");
                     Console.ReadLine(); return 1;
                 }
@@ -2545,18 +2721,22 @@ namespace MxbManager
             DiscordBot.Start();
             try { Punish.SyncBlacklist(false); } catch (Exception e) { Events.Add("error", "config", "Blacklist sync failed: " + e.Message); }
             // When this window closes, put bans back in the game's blacklist so banned players stay out while the manager isn't running.
-            ctrlHandler = ev => { try { PortMap.Remove(); } catch { } try { if (Cfg.BanNoticeOnJoin) { Punish.SyncBlacklist(true); Events.Add("info", "manager", "Manager closing - bans written to the blacklist"); } ServerLog.SaveHistoryIfDirty(); } catch { } return false; };
+            ctrlHandler = ev => { if (ev == 0) Events.Add("info", "manager", "Manager closed with Ctrl+C"); CleanupOnExit(); AppWindow.Close(); return false; };
             SetConsoleCtrlHandler(ctrlHandler, true);
+            Con.Attached += () => { SetConsoleCtrlHandler(ctrlHandler, false); SetConsoleCtrlHandler(ctrlHandler, true); };
+            // the setup wizard signals this to close the manager cleanly before updating it
+            quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "MxbManager.Quit");
+            ThreadPool.RegisterWaitForSingleObject(quitSignal, (s, t) => { Events.Add("info", "manager", "Closing for an update"); CleanupOnExit(); Shutdown(); }, null, -1, true);
             Relay.Start();
             PortMap.Start();
             ThreadPool.QueueUserWorkItem(delegate { try { GameFiles.Tracks(true); } catch { } });
             if (Cfg.AutoStartServer && !Server.Running) Server.Start();
 
             string url = "http://127.0.0.1:" + Cfg.WebPort + "/";
-            Console.WriteLine();
-            Console.WriteLine("  Web UI: " + url);
-            Console.WriteLine("  Keep this window open - closing it stops the traffic relay (players would lose connection).");
-            Console.WriteLine();
+            UiUrl = url;
+            try { AppWindow.Init(url); } catch (Exception e) { Con.Show(); Events.Add("warn", "manager", "Tray icon unavailable: " + e.Message); }
+            Con.Banner = "  Web UI: " + url + "\r\n  Closing this window quits the manager and stops the traffic relay (players would lose connection).\r\n  To keep it running without this window: Settings > Windows & Background, or the tray icon.";
+            Con.Write(ConsoleColor.Gray, "\r\n" + Con.Banner + "\r\n");
             if (Cfg.OpenBrowser && !args.Contains("--no-browser")) OpenUi(url);
             else if (args.Contains("--wait-port")) OpenUi(url);
 
@@ -2579,10 +2759,23 @@ namespace MxbManager
                 Thread.Sleep(400);
             }
             Events.Add("info", "manager", "Manager shutting down");
-            PortMap.Remove();
+            CleanupOnExit();
             Relay.Stop();
-            ServerLog.SaveHistoryIfDirty();
+            AppWindow.Close();
             return 0;
+        }
+
+        public static string UiUrl;
+        static EventWaitHandle quitSignal;   // kept in a field so it isn't garbage-collected
+        static int cleanedUp;
+        /// <summary>Runs once when the manager closes (console X, tray Quit, or a restart as administrator).</summary>
+        public static void CleanupOnExit()
+        {
+            if (Interlocked.Exchange(ref cleanedUp, 1) == 1) return;
+            try { PortMap.Remove(); } catch { }
+            try { if (Cfg.BanNoticeOnJoin) { Punish.SyncBlacklist(true); Events.Add("info", "manager", "Manager closing - bans written to the blacklist"); } } catch { }
+            try { ServerLog.SaveHistoryIfDirty(); } catch { }
+            Server.ShowWindowOnExit();
         }
 
         static long lastCleanup, lastPunishTick;
@@ -2600,6 +2793,12 @@ namespace MxbManager
         }
 
         public static void OpenUi(string url)
+        {
+            if (Cfg.AppWindow && AppWindow.Show()) return;
+            OpenInBrowser(url);
+        }
+
+        public static void OpenInBrowser(string url)
         {
             string[] edges = { @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Microsoft\Edge\Application\msedge.exe" };
             foreach (var e in edges)

@@ -23,7 +23,14 @@ namespace MxbSetup
 {
     static class Program
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
+        public const string DiscordUrl = "https://discord.gg/vu7sV8kNUc";
+        public const string GitHubUrl = "https://github.com/portylol/mxbikes-server-no-portforward";
+        public const string Email = "hvhh121411@gmail.com";
+        public static readonly string[][] Links = {
+            new[] { "Discord server", DiscordUrl },
+            new[] { "GitHub", GitHubUrl },
+            new[] { Email, "mailto:" + Email } };
         [STAThread]
         static void Main()
         {
@@ -143,6 +150,17 @@ namespace MxbSetup
             sidebar.Controls.Add(logo);
             var ver = new Label { Text = "Setup " + Program.Version, ForeColor = Color.FromArgb(120, 126, 138), AutoSize = true, Left = 20, Top = 560 };
             sidebar.Controls.Add(ver);
+            // credits and help links
+            var by = new Label { Text = "Made by Aidyn", ForeColor = Color.FromArgb(200, 204, 212), Font = new Font("Segoe UI", 9f, FontStyle.Bold), AutoSize = true, Left = 20, Top = 448 };
+            sidebar.Controls.Add(by);
+            int y = 470;
+            foreach (var l in Program.Links)
+            {
+                string url = l[1];
+                var ll = new LinkLabel { Text = l[0], AutoSize = true, Left = 20, Top = y, LinkColor = Color.FromArgb(140, 160, 255), ActiveLinkColor = Color.White, VisitedLinkColor = Color.FromArgb(140, 160, 255), LinkBehavior = LinkBehavior.HoverUnderline, Font = new Font("Segoe UI", 9f) };
+                ll.LinkClicked += delegate { Open(url); };
+                sidebar.Controls.Add(ll); y += 21;
+            }
 
             var bottom = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = Color.FromArgb(244, 245, 247) };
             bCancel = new Button { Text = "Cancel", Width = 96, Height = 34, Top = 12, Left = 860 - 220 - 96 - 16 };
@@ -258,6 +276,9 @@ namespace MxbSetup
             f.Controls.Add(P("1.  Check that you have MX Bikes on Steam (that's what you play with).\n2.  Pick where to put the server.\n3.  Download and install the MX Bikes beta used to run the server (from the official mx-bikes.com website).\n4.  Choose a few simple settings.\n5.  Set up playit.gg so other players can join you.\n6.  Install the manager and make a desktop shortcut."));
             f.Controls.Add(H("Before you start"));
             f.Controls.Add(P("•  You need about 7 GB of free disk space and an internet connection.\n•  The download is about 2.2 GB, so it can take a while on slow internet.\n•  Nothing here changes your Steam game."));
+            f.Controls.Add(H("Help and updates"));
+            f.Controls.Add(P("MXB Server Manager is made by Aidyn. Questions, bugs or ideas? Join the Discord server, or email " + Program.Email + ".", 9.75f));
+            f.Controls.Add(Row(Btn("Join the Discord", delegate { Open(Program.DiscordUrl); }), Btn("GitHub", delegate { Open(Program.GitHubUrl); })));
             f.Controls.Add(P("Click Next to begin. You can go Back at any time.", 10f, FontStyle.Italic, Muted));
             return new Page { Nav = "Welcome", Title = "Welcome", Sub = "Set up an MX Bikes server in a few easy steps", Body = f, NextText = "Let's go  ›" };
         }
@@ -807,9 +828,11 @@ namespace MxbSetup
             var ps = Process.GetProcessesByName("MxbManager");
             if (ps.Length == 0) return true;
             if (MessageBox.Show(this, "The MXB Server Manager is running. It has to close so it can be updated.\n\nThe game server keeps running. Close the manager now?", "Close the manager", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return false;
+            // ask it to quit properly (bans are written to the blacklist, router ports closed); older versions: close its window
+            try { using (var ev = EventWaitHandle.OpenExisting("MxbManager.Quit")) ev.Set(); } catch { }
             foreach (var p in ps)
             {
-                try { p.CloseMainWindow(); if (!p.WaitForExit(6000)) { p.Kill(); p.WaitForExit(3000); } } catch { }
+                try { if (!p.WaitForExit(8000)) { p.CloseMainWindow(); if (!p.WaitForExit(4000)) { p.Kill(); p.WaitForExit(3000); } } } catch { }
             }
             Thread.Sleep(500);
             return true;
@@ -910,13 +933,16 @@ namespace MxbSetup
             var f = Flow();
             f.Controls.Add(P("Your MX Bikes server is set up.", 12f, FontStyle.Bold, Good));
             f.Controls.Add(H("How to run your server"));
-            f.Controls.Add(P("1.  Open \"MXB Server Manager\" (desktop or Start menu). The control panel opens in your browser.\n2.  Click Start in the panel. The MX Bikes server window opens: choose your track and event settings there and start the event.\n3.  Keep the manager window open while people play. (You can minimize it.)\n4.  Tell your players how to join: on the Dashboard, open \"Player join kit\", paste your playit address, then send players the join file and the message it makes."));
+            f.Controls.Add(P("1.  Open \"MXB Server Manager\" (desktop or Start menu). The control panel opens in its own window.\n2.  Click Start in the panel. The MX Bikes server window opens: choose your track and event settings there and start the event.\n3.  Keep the manager running while people play. Closing the panel window keeps it running in the tray (by the clock).\n4.  Tell your players how to join: on the Dashboard, open \"Player join kit\", paste your playit address, then send players the join file and the message it makes."));
             f.Controls.Add(H("What your players need"));
             f.Controls.Add(P("•  MX Bikes on Steam, up to date (same version as your server).\n•  Any custom tracks or bikes your server uses.\n•  To join with the playit address: the join file from the manager (one double-click). MX Bikes has no \"join by address\" button.\n•  If the Dashboard says the in-game server list works, players can also just click your server there."));
             f.Controls.Add(H("Joining your own server"));
             f.Controls.Add(P("Start MX Bikes from Steam like normal and join your server (from the server list if you port forwarded, or with your playit address)."));
             f.Controls.Add(H("Updating later"));
-            f.Controls.Add(P("Run this setup again any time. Your settings, players, bans and stats are kept."));
+            f.Controls.Add(P("Run this setup again any time. Your settings, players, bans and stats are kept. The manager can check for new versions: Settings → Updates & About."));
+            f.Controls.Add(H("Need help?"));
+            f.Controls.Add(P("Made by Aidyn. Join the Discord server for help, updates and to share your server, or email " + Program.Email + "."));
+            f.Controls.Add(Row(Btn("Join the Discord", delegate { Open(Program.DiscordUrl); }), Btn("GitHub", delegate { Open(Program.GitHubUrl); }), Btn("Email", delegate { Open("mailto:" + Program.Email); })));
             cRunNow = new CheckBox { Text = "Open the MXB Server Manager now", Checked = true, AutoSize = true, Margin = new Padding(0, 10, 0, 0), Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
             f.Controls.Add(cRunNow);
             return new Page { Nav = "Done", Title = "All done!", Sub = "Enjoy your server", Body = f, NextText = "Finish" };
