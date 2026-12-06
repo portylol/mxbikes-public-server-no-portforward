@@ -580,7 +580,6 @@ namespace MxbManager
             Con.Write(cat == "join" ? ConsoleColor.Green : cat == "ban" || cat == "kick" || cat == "cheat" ? ConsoleColor.Red : cat == "chat" ? ConsoleColor.Cyan : ConsoleColor.White, DateTime.Now.ToString("HH:mm:ss.fff") + " GAME  [" + cat + "] " + text);
             if (Replaying) return;   // old lines re-read after the manager restarted: already handled last time
             var lh = LineAdded; if (lh != null) try { lh(cat, text); } catch { }
-            if (cat == "chat") { var tx = text; ThreadPool.QueueUserWorkItem(delegate { try { Links.OnChat(tx); } catch (Exception e) { Log.Error("links", "chat command failed: " + e.Message); } }); }
             if (cat == "ban" || cat == "kick" || cat == "cheat") Events.Add("warn", "game", text);
             foreach (var k in Program.Cfg.AlertKeywords)
                 if (!string.IsNullOrWhiteSpace(k) && text.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0) { Events.Add("alert", "keyword", "\"" + k + "\" seen: " + text); break; }
@@ -655,6 +654,7 @@ namespace MxbManager
             if (r.Sessions.Count > 500) r.Sessions.RemoveAt(0);
             historyDirty = true;
             Log.Write("players", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " JOIN  #" + p.Num + " " + p.Name + " GUID " + p.Guid + (p.Spectator ? " (spectator)" : ""));
+            try { Links.OnJoin(p); } catch (Exception e) { Log.Error("links", e.Message); }   // finishes a waiting Discord /link
             if (r.BanType == null && Program.Cfg.WhitelistOnly) { var wp = p; ThreadPool.QueueUserWorkItem(delegate { Punish.EnforceWhitelist(wp); }); }
             if (r.BanType != null)
             {
@@ -866,8 +866,6 @@ namespace MxbManager
                     Thread.Sleep(500);
                     if (!ServerLog.OnlineList().Any(x => x.Guid == p.Guid) || !c.WhitelistOnly) return;
                     if (U.Now() - lastCheck >= 3000) { lastCheck = U.Now(); if (listed()) { if (Links.RoleWhitelistOn()) Links.SyncRoleWhitelist(); return; } }
-                    // they typed !link: give them time to finish it in Discord (up to 5 minutes)
-                    if (Links.RoleWhitelistOn() && Links.HasPendingCode(p.Guid)) limit = Math.Min(300000L, Math.Max(limit, U.Now() - start + 15000));
                     if (!told && U.Now() - start >= wait * 1000L)
                     {
                         told = true;
@@ -2559,6 +2557,8 @@ namespace MxbManager
                     ServerLog.ForgetPlayer(guid); return Ok();
                 case "unlink":
                     return R(Links.Unlink(ServerLog.GetRecord(guid), by));
+                case "link":
+                    return R(Links.Link(ServerLog.GetRecord(guid), S(b, "discordId"), null, by));
             }
             return R("Unknown action.");
         }
@@ -2689,6 +2689,13 @@ namespace MxbManager
             if (Cfg.BanNoticeRepeatSec == 8) Cfg.BanNoticeRepeatSec = 0;
             if (Cfg.BanNoticeDelaySec == 15) Cfg.BanNoticeDelaySec = 20;
             // old defaults (20 s wait + 15 s to read) -> message 25 s after joining, removed 5 s later
+            if (Cfg.Discord != null && Cfg.Discord.Texts != null)
+            {
+                // 1.1.0 test builds pointed players at !link / !unlink in game chat, which the game never reports
+                var dt = Cfg.Discord.Texts; var def = new BotTexts();
+                if (dt.LinkedChat == null || dt.LinkedChat.Contains("!unlink")) dt.LinkedChat = def.LinkedChat;
+                if (dt.WhitelistLinkChat == null || dt.WhitelistLinkChat.Contains("!link")) dt.WhitelistLinkChat = def.WhitelistLinkChat;
+            }
             if (Cfg.BanNoticeDelaySec == 20 && Cfg.BanNoticeSeconds == 15) { Cfg.BanNoticeDelaySec = 25; Cfg.BanNoticeSeconds = 5; }
             if (Cfg.WarnLimitMessage == "{name} reached {limit} warnings - {action}") Cfg.WarnLimitMessage = "{name} reached {limit} warnings";
             SaveConfig();

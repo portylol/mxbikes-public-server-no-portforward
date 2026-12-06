@@ -349,7 +349,7 @@ body:has(.savebar.show) #toast{bottom:86px}
     <div class="filters">
       <input id="ufText" placeholder="Filter player / GUID / reason…" style="width:250px">
       <span class="lbl">Type:</span><span id="ufTypes" class="row"></span>
-      <select id="ufSource"><option value="">Any source</option><option value="manager">Manager (you)</option><option value="auto">Automatic</option><option value="in-game admin">In-game admin</option><option value="game">Game (polls, ping, anti-cheat)</option></select>
+      <select id="ufSource"><option value="">Any source</option><option value="manager">Manager (you)</option><option value="auto">Automatic</option><option value="discord">Discord bot</option><option value="in-game admin">In-game admin</option><option value="game">Game (polls, ping, anti-cheat)</option></select>
       <select id="ufTime"><option value="0">All time</option><option value="1">Last hour</option><option value="24">Last 24 h</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option></select>
       <span class="spacer"></span><span class="muted" id="ufCount"></span><button class="b sm" id="ufExport">Export CSV</button>
     </div>
@@ -439,9 +439,9 @@ body:has(.savebar.show) #toast{bottom:86px}
         <div class="note small" style="margin-top:18px">Turn on <b>Developer Mode</b> in Discord (User Settings → Advanced), then right-click a role → <b>Copy Role ID</b>. Several IDs: separate them with commas.<br>People with Discord's <b>Administrator</b> permission always count as admins. The bot token, server ID and log channels are on the <a href="#" onclick="showTab('discord');return false">Discord</a> tab.</div>
       </div>
       <div id="sx-linking">
-        <div class="note small" style="margin-top:18px"><b>For roles to work:</b> the bot needs the <b>Manage Roles</b> permission, and in Server Settings → Roles its role must be <b>above</b> the Linked and Banned roles. If you invited the bot before this update, invite it again from the <a href="#" onclick="showTab('discord');return false">Discord</a> tab (the link now asks for Manage Roles).<br>Staff in-game commands: <span class="mono">!warn Name reason</span>, <span class="mono">!kick Name reason</span>, <span class="mono">!tempban Name 1d reason</span>, <span class="mono">!ban Name reason</span>, <span class="mono">!unban Name</span>. Names with spaces go in quotes.</div>
+        <div class="note small" style="margin-top:18px"><b>For roles to work:</b> the bot needs the <b>Manage Roles</b> permission, and in Server Settings → Roles its role must be <b>above</b> the Linked and Banned roles. If you invited the bot before this update, invite it again from the <a href="#" onclick="showTab('discord');return false">Discord</a> tab (the link now asks for Manage Roles).<br>Why no <span class="mono">!link</span> in game? The MX Bikes dedicated server doesn't pass players' chat to anything outside the game, so the manager can't read commands typed in game. Joining the server is the proof instead: only the owner of a GUID can connect with it.</div>
       </div>
-      <div id="sx-whitelist"><div class="note warn small" style="margin-top:18px">Turn this on only after adding yourself and your players to the whitelist, or they'll be removed too. Restart the server after turning it on or off so the game reloads server.ini.<br>With whitelisted Discord roles set, the manager does the checking itself (so new players can get in long enough to type <span class="mono">!link</span>), and checks everyone's roles again every 5 minutes.</div></div>
+      <div id="sx-whitelist"><div class="note warn small" style="margin-top:18px">Turn this on only after adding yourself and your players to the whitelist, or they'll be removed too. Restart the server after turning it on or off so the game reloads server.ini.<br>With whitelisted Discord roles set, the manager does the checking itself (so new players can join to confirm their <span class="mono">/link</span>), and checks everyone's roles again every 5 minutes.</div></div>
       <div id="sx-logging">
         <div class="ssec">Saved logs <span class="mono" id="lgDir" style="text-transform:none;font-weight:400"></span></div>
         <p class="small muted">Turn off any log you don't want saved to disk. Everything still shows live in the Events tab. <b>Delete files</b> removes that log's saved files.</p>
@@ -694,10 +694,11 @@ async function onPlayerAction(e){
   if(a==="warn" || a==="kick" || a==="ban"){ const res = await sanctionDialog(a, d); if(!res) return; Object.assign(d, res); }
   if(a==="unban"){ const sess = recOf(d.guid)?.BanType==="session" && CFG?.BanNoticeOnJoin===false; const r = prompt(`Unban ${d.name}?\n` + (sess ? "This was an \"until restart\" ban using the game's own ban, so they can't rejoin until the server is restarted (Dashboard → Restart)." : "They can rejoin straight away.") + `\n\nOptional note:`, ""); if(r===null) return; d.reason = r; d.by = localStorage.getItem("adminName") || ""; }
   if(a==="unwarn"){ const r = prompt(`Clear all active warnings for ${d.name}?\n\nOptional note:`, ""); if(r===null) return; d.reason = r; d.by = localStorage.getItem("adminName") || ""; }
+  if(a==="link"){ const id = prompt(`Link ${d.name} to which Discord account?\n\nPaste their Discord user ID (Developer Mode on → right-click the user → Copy User ID).`); if(id===null) return; d.discordId = id.trim(); if(!/^\d{15,22}$/.test(d.discordId)){ toast("That isn't a Discord user ID (it's a long number).", true); return; } }
   if(a==="unlink" && !confirm(`Unlink ${d.name} from their Discord account? The Linked and Banned roles are removed.`)) return;
   if(a==="forget" && !confirm(`Remove ${d.name} from history? Their sessions, names and punishment record are deleted too.`)) return;
   if(a==="note"){ const t = d.text = (b.dataset.text !== undefined ? b.dataset.text : prompt(`Note for ${d.name}:`, recOf(d.guid)?.Notes||"")); if(t===null) return; }
-  const r = await act("/api/players/action", d, {warn:"Warning given",unwarn:"Warnings cleared",kick:"Kick sent",ban:"Banned",unban:"Unbanned",whitelist:"Added to whitelist",unwhitelist:"Removed from whitelist",note:"Note saved",forget:"Removed",unlink:"Discord unlinked"}[a]);
+  const r = await act("/api/players/action", d, {warn:"Warning given",unwarn:"Warnings cleared",kick:"Kick sent",ban:"Banned",unban:"Unbanned",whitelist:"Added to whitelist",unwhitelist:"Removed from whitelist",note:"Note saved",forget:"Removed",unlink:"Discord unlinked",link:"Discord linked"}[a]);
   if(r && r.limit) toast(`${d.name} reached the warning limit: ${PUN?.warnAction || "punishment applied"}`);
   await loadLists(); await loadHistory();
   if(curTab==="punish") loadPunish();
@@ -938,7 +939,7 @@ async function openCard(guid){
       <div class="row" style="margin-top:6px">${badges}</div>
       <div class="muted small" style="margin-top:8px">GUID <span class="mono">${esc(r.Guid)}</span>${d.steamId?` · Steam ID <a class="mono" href="https://steamcommunity.com/profiles/${esc(d.steamId)}" target="_blank" rel="noopener noreferrer">${esc(d.steamId)}</a> (opens their Steam profile)`:""}</div></div>
     <button class="b" id="cardClose">Close ✕</button></div>
-  <div class="row" style="margin-top:12px">${playerActions(p, !!on)}${d.activeWarnings?` <button class="b sm" data-a="unwarn" data-guid="${esc(r.Guid)}" data-name="${esc(name)}">Clear warnings</button>`:""}${r.DiscordId?` <button class="b sm" data-a="unlink" data-guid="${esc(r.Guid)}" data-name="${esc(name)}" title="Remove the link to ${esc(r.DiscordName||"their Discord account")}">Unlink Discord</button>`:""}</div>
+  <div class="row" style="margin-top:12px">${playerActions(p, !!on)}${d.activeWarnings?` <button class="b sm" data-a="unwarn" data-guid="${esc(r.Guid)}" data-name="${esc(name)}">Clear warnings</button>`:""}${r.DiscordId?` <button class="b sm" data-a="unlink" data-guid="${esc(r.Guid)}" data-name="${esc(name)}" title="Remove the link to ${esc(r.DiscordName||"their Discord account")}">Unlink Discord</button>`:` <button class="b sm" data-a="link" data-guid="${esc(r.Guid)}" data-name="${esc(name)}" title="Connect this rider to a Discord account by its user ID">🔗 Link Discord</button>`}</div>
   ${r.BanType?`<div class="note bad" style="margin-top:12px"><b>Banned</b> ${ago(r.BannedAt)} (${esc(banTypeLabel(r.BanType))}) by <b>${esc(r.BanBy||"unknown")}</b><br>Reason: ${esc(r.BanReason||"no reason given")}<br>Expires: <b>${esc(r.BanType==="perm" ? (CFG?.PermExpiresText||"1/1/3000") : r.BanType==="session" ? "next server restart" : fmtDate(r.BanUntil))}</b>${r.BanType==="temp"?" ("+esc(banLeft({type:"temp",until:r.BanUntil}))+")":""}${r.BlockedJoins?`<br>Tried to rejoin ${r.BlockedJoins}× while banned`:""}</div>`:""}
   <div class="grid cards" style="margin-top:12px">
     ${stat("First seen", fmtDate(r.FirstSeen), ago(r.FirstSeen))}
@@ -1110,21 +1111,20 @@ const SET_PAGES = [
     ["WhitelistOnly","bool","Whitelist only","On: players who aren't on the whitelist are told and removed (same timing as banned players). The manager also sets the whitelist file in server.ini so the game can refuse them itself."],
     ["Discord.WhitelistRoleIds","roles","Whitelisted Discord role IDs","Optional. Members with one of these roles (and your mods/admins) may join once they've linked their account. They're added to the whitelist automatically, and taken off again if they lose the role or leave your Discord. Needs the Discord bot."],
     ["Discord.Texts.WhitelistChat","textarea","Chat message for players not on the whitelist","{name}. A | starts a new chat line."],
-    ["Discord.Texts.WhitelistLinkChat","textarea","Chat message when whitelisted roles are set","Shown instead to players who haven't linked yet. While they finish linking (after typing !link) they get up to 5 minutes before being removed."]]},
+    ["Discord.Texts.WhitelistLinkChat","textarea","Chat message when whitelisted roles are set","Shown instead to players who haven't linked yet. {name}. After /link in Discord they join again and are let in."]]},
   {g:"Discord", id:"discordperms", ic:"🔐", name:"Bot Permissions", desc:"Who can use the manager's Discord bot commands.", fields:[
     ["Discord.CommandRoleIds","roles","Lock all commands to role IDs","Only people with one of these roles can use the bot's commands. Leave empty so everyone can use the public ones (/status /players /player /leaderboard /results). Admins and moderators can always use them. /link stays open to everyone unless you lock it below."],
     ["Discord.AdminRoleIds","roles","Admin role IDs","/ban /unban /restart /console plus everything moderators can do."],
     ["Discord.ModRoleIds","roles","Moderator role IDs","/warn /unwarn /kick /tempban /punishments /say"],
     ["Discord.PublicCommands","bool","Public commands for everyone","Off = only moderators and admins can use /status /players /player /leaderboard /results."],
     ["Discord.Commands","cmds","Each command","Turn single commands off, or lock one to specific role IDs (that replaces who can normally use it; admins can always use enabled commands). Turning a command off removes it from Discord's / menu."]]},
-  {g:"Discord", id:"linking", ic:"🔗", name:"Account Linking", desc:"Players connect their Discord account to their MX Bikes GUID: they type !link in game chat, get a 6-digit code, then type /link CODE in your Discord. One game account per Discord account.", fields:[
-    ["Discord.LinkEnabled","bool","Allow players to link accounts","Adds /link and /unlink to Discord and !link / !unlink in game chat."],
+  {g:"Discord", id:"linking", ic:"🔗", name:"Account Linking", desc:"Players connect their Discord account to their MX Bikes rider: they type /link with their in-game name, race number or GUID in your Discord, then join the server within 5 minutes to prove it's them. Staff can also link anyone by hand from the player card. One rider per Discord account.", fields:[
+    ["Discord.LinkEnabled","bool","Allow players to link accounts","Adds /link and /unlink to Discord."],
     ["Discord.LinkedRoleId","id","Linked role ID","Optional. Given to everyone who links. The bot needs Manage Roles and its role must be above this role."],
     ["Discord.BannedRoleId","id","Banned role ID","Optional. Given to linked players while they're banned, removed when the ban ends."],
     ["Discord.LinkedBans","bool","Linked players: refuse at the door, tell them on Discord","On: a banned linked player can't join at all. The bot DMs them who banned them, the reason and how long, and gives them the Banned role. Unlinked players still get the in-game notice."],
     ["Discord.DmPunishments","bool","DM linked players about warnings and kicks","Bans and unbans are always DMed while the option above is on."],
-    ["Discord.BanNoticeChannelId","id","Fallback channel ID","If a player's DMs are closed, the bot mentions them here instead. Leave empty to skip."],
-    ["Discord.InGameCommands","bool","Allow staff commands in game chat","Linked players with a Discord mod/admin role can type !warn !unwarn !kick !tempban !ban !unban in game chat. The same per-command locks apply."]]},
+    ["Discord.BanNoticeChannelId","id","Fallback channel ID","If a player's DMs are closed, the bot mentions them here instead. Leave empty to skip."]]},
   {g:"Discord", id:"botmsgs", ic:"✉️", name:"Messages", desc:"What the bot says. Placeholders: {server} {name} {admin} {reason} {type} {length} {expires} {count} {limit} {code} {discord}. In game-chat messages a | starts a new line.", fields:[
     ["Discord.Texts.ServerName","text","Server name in messages","Used for {server}. Empty = your Discord server's name."],
     ["Discord.Texts.BanDmTitle","text","Ban DM title",""],
@@ -1133,7 +1133,6 @@ const SET_PAGES = [
     ["Discord.Texts.WarnDm","textarea","Warning DM",""],
     ["Discord.Texts.KickDm","textarea","Kick DM",""],
     ["Discord.Texts.LinkedDm","textarea","Linked DM","Sent when someone links their account."],
-    ["Discord.Texts.LinkCodeChat","text","Game chat: link code","{name} {code}"],
     ["Discord.Texts.LinkedChat","text","Game chat: account linked","{name} {discord}"]]},
   {g:"Discord", id:"card", ic:"🪪", name:"Player Card", desc:"What /player shows. Everyone = all members, Staff only = moderators and admins (normal members don't see it), Hidden = nobody.", fields:[
     ["Discord.Card.Status","vis","Online status",""],["Discord.Card.PlayTime","vis","Play time and sessions",""],["Discord.Card.FirstSeen","vis","First / last seen",""],

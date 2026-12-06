@@ -51,11 +51,10 @@ namespace MxbManager
         public string UnbanDm = "✅ Your ban on **{server}** was lifted. You can join again.";
         public string WarnDm = "⚠️ You were warned on **{server}** by {admin} ({count}/{limit}).\n**Reason:** {reason}";
         public string KickDm = "👢 You were kicked from **{server}** by {admin}.\n**Reason:** {reason}";
-        public string LinkCodeChat = "{name}: your link code is {code}. In our Discord type /link {code} within 5 minutes.";
-        public string LinkedChat = "{name} is now linked to Discord user {discord}. Not you? Type !unlink";
+        public string LinkedChat = "{name} is now linked to Discord user {discord}. Not you? Tell a staff member.";
         public string LinkedDm = "🔗 Your Discord account is now linked to **{name}** on **{server}**.";
         public string WhitelistChat = "{name}, this server is whitelist only. You'll be removed in a few seconds.";
-        public string WhitelistLinkChat = "{name}, this server is whitelist only. Have the whitelisted role in our Discord? Type !link now, then /link CODE in Discord.";
+        public string WhitelistLinkChat = "{name}, this server is whitelist only. Have the whitelisted role in our Discord? Type /link {name} there, then join again.";
     }
 
     /// <summary>Who sees each part of /player: "all", "staff" or "off".</summary>
@@ -558,7 +557,7 @@ namespace MxbManager
                 Cmd("restart", "Restart the event or the whole server", new Dictionary<string, object> { { "name", "what" }, { "description", "What to restart" }, { "type", S }, { "required", true },
                     { "choices", new object[] { new Dictionary<string, object> { { "name", "event (keeps players connected)" }, { "value", "event" } }, new Dictionary<string, object> { { "name", "server (everyone is disconnected)" }, { "value", "server" } } } } }),
                 Cmd("console", "Run a server console command", Opt("command", "e.g. !restart", S, true)),
-                Cmd("link", "Link your Discord account to your in-game rider (type !link in game chat first)", Opt("code", "The code shown in game chat", S, true)),
+                Cmd("link", "Link your Discord account to your MX Bikes rider (then join the server to confirm)", Opt("player", "Your in-game name, race number or GUID", S, true, true)),
                 Cmd("unlink", "Unlink your Discord account from your rider", Opt("player", "Staff: unlink this player instead", S, false, true)),
             };
             cmds = cmds.Where(x => { var rule = Rule((string)((Dictionary<string, object>)x)["name"]); return rule == null || rule.Enabled; }).ToArray();
@@ -587,7 +586,7 @@ namespace MxbManager
         /// <summary>Every command with its default level, for the per-command settings.</summary>
         public static object CommandInfo()
         {
-            return about.Select(a => new { name = a[0], about = a[1], level = needs[a[0]].ToString().ToLower(), ingame = a[0] == "warn" || a[0] == "unwarn" || a[0] == "kick" || a[0] == "tempban" || a[0] == "ban" || a[0] == "unban" }).ToList();
+            return about.Select(a => new { name = a[0], about = a[1], level = needs[a[0]].ToString().ToLower(), ingame = false }).ToList();
         }
 
         static CommandRule Rule(string name) { return (C.Commands ?? new List<CommandRule>()).FirstOrDefault(r => r != null && r.Name == name); }
@@ -671,7 +670,8 @@ namespace MxbManager
                 try { var u = (Dictionary<string, object>)member["user"]; uid = (string)u["id"]; uname = (string)u["username"]; } catch { }
                 if (uid == null) return;
                 string ans;
-                if (name == "link") ans = Links.Complete(opts.ContainsKey("code") ? opts["code"] : "", uid, uname);
+                Events.Add("info", "command", "discord: /" + name + " " + string.Join(" ", opts.Select(kv => kv.Key + ":" + kv.Value)) + " (by " + by + ")");
+                if (name == "link") ans = Links.Request(opts.ContainsKey("player") ? opts["player"] : "", uid, uname);
                 else if (opts.ContainsKey("player"))
                 {
                     if (have < Level.Mod) ans = "⛔ Only staff can unlink someone else.";
@@ -869,6 +869,17 @@ namespace MxbManager
             if (r == null && !(lastHttpError ?? "").StartsWith("404"))
                 Events.Add("warn", "discord", "Couldn't " + (add ? "give" : "remove") + " a role (" + lastHttpError + "). The bot needs the Manage Roles permission and its role must be above that role.");
             return r != null;
+        }
+
+        /// <summary>A Discord user's display name (null if the bot can't look it up).</summary>
+        public static string UserName(string userId)
+        {
+            if (!Links.Valid(userId) || !C.Enabled || string.IsNullOrWhiteSpace(C.BotToken)) return null;
+            var u = Http("GET", Api + "/users/" + userId.Trim(), null, true);
+            if (u == null) return null;
+            object g; string gn = u.TryGetValue("global_name", out g) && g != null ? Convert.ToString(g) : null;
+            string un = u.ContainsKey("username") ? Convert.ToString(u["username"]) : null;
+            return !string.IsNullOrEmpty(gn) ? gn + (un != null ? " (@" + un + ")" : "") : un;
         }
 
         /// <summary>DMs a member an embed. If their DMs are closed, mentions them in the ban-notice channel (if set).</summary>

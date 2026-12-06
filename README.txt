@@ -4,7 +4,7 @@ Made by **Aidyn** · [Discord server](https://discord.gg/vu7sV8kNUc) · [GitHub]
 
 A free control panel for an **MX Bikes dedicated server** on Windows. It runs next to your server and gives you:
 
-- **Dashboard and live console**: start, stop and restart the server, send console commands and see chat live.
+- **Dashboard and live console**: start, stop and restart the server, send console commands and see the server output live.
 - **Players**: who's online, full player history, name changes and private notes. Each player has a card showing their sessions, traffic and punishments.
 - **Punishments**: warn, kick, temp ban, permanent ban and unban, each with a reason and the admin's name.
   - Warnings count up to a limit, then punish automatically.
@@ -13,7 +13,6 @@ A free control panel for an **MX Bikes dedicated server** on Windows. It runs ne
 - **Race stats**: fastest lap per track (with the bike), wins, podiums and every race result, on each player's card. There are also track leaderboards.
 - **Discord bot (optional)**: slash commands to manage players from Discord, plus log channels.
   - **Account linking**: players connect their Discord account to their game account. Banned linked players are refused at the door and get a Discord DM saying who banned them, why and for how long, plus a Banned role.
-  - **In-game staff commands**: linked moderators and admins can type `!warn`, `!kick`, `!tempban`, `!ban` and `!unban` in game chat.
   - Lock or turn off each command on its own, change what the bot says, and choose what `/player` shows to normal members.
 - **Webhook logging (optional)**: send different kinds of logs (joins, chat, punishments, races, alerts…) to different channels.
 - **Network**: an optional relay port with per-connection traffic, IP blocking, and playit.gg tunnel status.
@@ -94,19 +93,26 @@ Commands include `/status`, `/players`, `/player`, `/leaderboard`, `/results`, `
 
 ### Linking Discord accounts
 
-1. In game, the player types `!link` in chat. The chat shows them a 6-digit code (valid for 5 minutes).
-2. In your Discord they type `/link CODE`. Done: the manager knows their Discord account and gives them the **Linked role** if you set one.
-3. `!unlink` in game, or `/unlink` in Discord, removes it. Staff can unlink anyone with `/unlink player:<name>` or the button on the player card.
+1. In your Discord the player types `/link` with their in-game name, race number or GUID.
+2. They join the server (or leave and join again) within 5 minutes. Only the owner of a GUID can connect with it, so that proves it's them. A few seconds after they connect, chat says they're linked, the bot DMs them, and they get the **Linked role** if you set one.
+3. `/unlink` in Discord removes it. Staff can unlink anyone with `/unlink player:<name>` or the button on the player card.
+
+Staff can also link anyone by hand: open the player's card in the manager, click **Link Discord** and paste their Discord user ID (Developer Mode on → right-click the user → Copy User ID).
+
+> There's no `!link` in game chat: the MX Bikes dedicated server doesn't pass players' chat to other programs, so the manager can't read commands typed in game.
 
 **Settings → Account Linking** has the options:
 
 - **Linked bans**: a banned linked player can't join the server at all. The bot DMs them the ban (who, why, how long, when it expires) and gives them the **Banned role** until it ends. If their DMs are closed, the bot mentions them in the fallback channel. Players who haven't linked still get the in-game notice (joined, message after 25 s, removed 5 s later).
 - **DM warnings and kicks** to linked players.
-- **In-game staff commands**: a linked player whose Discord account has a moderator or admin role can type these in game chat: `!warn Name reason`, `!unwarn Name`, `!kick Name reason`, `!tempban Name 2h reason`, `!ban Name reason`, `!unban Name`. Put names with spaces in quotes. The same per-command locks apply as in Discord.
 
 For roles to work the bot needs **Manage Roles**, and its own role must be **above** the Linked and Banned roles (Server Settings → Roles). If you invited the bot before this version, invite it again with the link on the Discord tab.
 
 **Settings → Messages** changes the DMs and chat messages, and **Settings → Player Card** picks what `/player` shows: to everyone, to staff only, or to nobody (for example, hide the GUID and punishments from normal members; moderators still see them).
+
+Discord commands that take a player (`/kick`, `/warn`, `/ban`…) accept the player's name, race number (e.g. `22`) or GUID.
+
+To see every mod action in Discord, add a log channel on the **Discord** tab and tick **punishments** (and **commands** if you also want every command that was run).
 
 **Keep your bot token secret.** It is stored only in `config.json` on your PC, and the web page never shows it after it's saved. If it leaks, reset it in the Discord developer portal.
 
@@ -114,7 +120,7 @@ For roles to work the bot needs **Manage Roles**, and its own role must be **abo
 
 Add players to the whitelist from the Players tab or a player's card, then turn on **Settings → Whitelist Mode**. Players who aren't on the list are told in chat and removed. The manager also sets the whitelist file in `server.ini`; restart the server after turning the mode on or off.
 
-**Whitelist by Discord role:** paste one or more role IDs in **Whitelisted Discord role IDs**. Anyone who has one of those roles in your Discord (and your mods and admins) can join once they've linked their account: they join, type `!link`, then `/link CODE` in Discord, and they're in. They're added to the whitelist automatically and taken off again if they lose the role, leave your Discord or unlink. Roles are checked again every 5 minutes. Players you whitelisted by hand are never removed.
+**Whitelist by Discord role:** paste one or more role IDs in **Whitelisted Discord role IDs**. Anyone who has one of those roles in your Discord (and your mods and admins) can join once they've linked their account: they type `/link` in Discord, join the server, and they're in. They're added to the whitelist automatically and taken off again if they lose the role, leave your Discord or unlink. Roles are checked again every 5 minutes. Players you whitelisted by hand are never removed.
 
 ## Files
 

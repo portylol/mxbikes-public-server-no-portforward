@@ -1,16 +1,15 @@
-// Linking Discord accounts to in-game GUIDs, and in-game "!" commands for linked staff.
+// Linking Discord accounts to in-game GUIDs.
 //
-// Linking (the code is shown in game and typed in Discord, never the other way round):
-//   1. In game the player types  !link       -> chat shows "Bob: your link code is 482913 ..."
-//   2. In Discord they type      /link 482913 -> their Discord account is linked to Bob's GUID
-//   3. Game chat says "Bob is now linked to Discord user X. Not you? Type !unlink"
-// Codes are shown in public chat, so the Discord side (which carries the staff roles) is the one that has to prove
-// itself privately: someone copying a code can only attach THEIR Discord account to someone else's GUID, which gives
-// them nothing (permissions come from the Discord account) and the GUID's owner sees it in chat and can !unlink.
+// The MX Bikes dedicated server never prints players' chat, so nothing typed in game can reach the manager.
+// Linking is therefore proven by connecting:
+//   1. In Discord the player types  /link player:<name, race number or GUID>
+//   2. They (re)join the server within 5 minutes. Only the owner of that GUID can make it connect,
+//      so the first connection after the request completes the link.
+//   3. Game chat says "Bob is now linked to Discord user X". If that wasn't them, staff can unlink.
+// Staff can also link anyone by hand from the player card in the manager.
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -18,10 +17,10 @@ namespace MxbManager
 {
     public static class Links
     {
-        class Pending { public string Guid; public string Name; public long Expires; }
-        static readonly Dictionary<string, Pending> codes = new Dictionary<string, Pending>();
+        class Pending { public string Guid; public string Name; public string DiscordId; public string DiscordName; public long At; public long Expires; }
+        static readonly Dictionary<string, Pending> pending = new Dictionary<string, Pending>();   // by GUID
         static readonly Dictionary<string, List<long>> tries = new Dictionary<string, List<long>>();
-        static readonly Dictionary<string, long> said = new Dictionary<string, long>();   // our own chat lines (not commands)
+        const long Window = 5 * 60000;
         static DiscordConfig C { get { return Program.Cfg.Discord ?? (Program.Cfg.Discord = new DiscordConfig()); } }
         static BotTexts T { get { return C.Texts ?? (C.Texts = new BotTexts()); } }
 
@@ -43,11 +42,7 @@ namespace MxbManager
         static void Say(string text)
         {
             if (string.IsNullOrWhiteSpace(text) || !Server.Running) return;
-            foreach (var line in text.Split('|').Select(x => x.Trim()).Where(x => x.Length > 0))
-            {
-                lock (said) said[line] = U.Now();
-                Server.SendCommand(line, "discord");
-            }
+            foreach (var line in text.Split('|').Select(x => x.Trim()).Where(x => x.Length > 0)) Server.SendCommand(line, "discord");
         }
 
         public static PlayerRecord ByDiscord(string discordId)
@@ -56,19 +51,17 @@ namespace MxbManager
             return ServerLog.HistoryList().FirstOrDefault(r => r.DiscordId == discordId);
         }
 
-        static string NewCode()
+        public static bool HasPendingLink(string guid)
         {
-            var b = new byte[4];
-            using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(b);
-            return (BitConverter.ToUInt32(b, 0) % 900000 + 100000).ToString();
+            lock (pending) { Pending p; return guid != null && pending.TryGetValue(guid, out p) && p.Expires > U.Now(); }
         }
 
-        // ------------------------------------------------------------ Discord side
-        /// <summary>/link code: finishes a link started in game. Returns the reply for Discord.</summary>
-        public static string Complete(string code, string discordId, string discordName)
+        // ------------------------------------------------------------ Discord /link
+        /// <summary>/link player: starts a link. It completes when that GUID next connects. Returns the reply for Discord.</summary>
+        public static string Request(string who, string discordId, string discordName)
         {
             if (!C.LinkEnabled) return "⛔ Account linking is turned off on this server.";
-            code = Regex.Replace(code ?? "", @"\D", "");
+            if (string.IsNullOrWhiteSpace(who)) return "Tell me which rider is yours: your in-game name, race number, or GUID.";
             lock (tries)
             {
                 List<long> l; if (!tries.TryGetValue(discordId, out l)) tries[discordId] = l = new List<long>();
@@ -76,43 +69,90 @@ namespace MxbManager
                 if (l.Count >= 5) return "⏳ Too many tries. Wait a few minutes and try again.";
                 l.Add(U.Now());
             }
-            Pending p;
-            lock (codes)
+            OnlinePlayer on; string err;
+            var rec = DiscordBot.Resolve(who, out on, out err);
+            if (rec == null) return "❌ " + (err ?? "No player found.") + " Join the server once first, then try again. Your GUID works too.";
+            string name = on != null ? on.Name : rec.Names.LastOrDefault();
+            if (rec.DiscordId == discordId) return "✅ You're already linked to **" + DiscordBot.Esc(name) + "**.";
+            if (!string.IsNullOrEmpty(rec.DiscordId)) return "❌ **" + DiscordBot.Esc(name) + "** is already linked to another Discord account. Ask a staff member if that's wrong.";
+            lock (pending)
             {
-                foreach (var k in codes.Where(kv => kv.Value.Expires < U.Now()).Select(kv => kv.Key).ToList()) codes.Remove(k);
-                if (!codes.TryGetValue(code, out p)) return "❌ That code isn't valid or has expired. In game, type **!link** in chat to get a new one.";
-                codes.Remove(code);
+                foreach (var k in pending.Where(kv => kv.Value.Expires < U.Now() || kv.Value.DiscordId == discordId).Select(kv => kv.Key).ToList()) pending.Remove(k);
+                Pending other;
+                if (pending.TryGetValue(rec.Guid, out other)) return "⏳ Someone else is already linking **" + DiscordBot.Esc(name) + "**. Try again in a few minutes.";
+                pending[rec.Guid] = new Pending { Guid = rec.Guid, Name = name, DiscordId = discordId, DiscordName = discordName, At = U.Now(), Expires = U.Now() + Window };
             }
+            Events.Add("info", "players", "Link requested: " + name + " (GUID " + rec.Guid + ") by Discord user " + discordName + " - waiting for them to join");
+            return "🔗 Almost done! To prove **" + DiscordBot.Esc(name) + "** is you, " + (on != null ? "**leave the server and join again**" : "**join the server**") +
+                   " within 5 minutes. The link finishes as soon as you connect.\n-# GUID `" + rec.Guid + "`. Wrong rider? Run /link again with your GUID.";
+        }
+
+        /// <summary>Called for every player that connects: finishes a waiting /link.</summary>
+        public static void OnJoin(OnlinePlayer p)
+        {
+            if (p == null || p.Guid == null) return;
+            Pending w;
+            lock (pending)
+            {
+                if (!pending.TryGetValue(p.Guid, out w)) return;
+                pending.Remove(p.Guid);
+            }
+            if (w.Expires < U.Now() || !C.LinkEnabled) return;
             var rec = ServerLog.GetRecord(p.Guid);
-            if (rec == null) return "❌ That player isn't known to the server any more.";
-            if (rec.DiscordId == discordId) return "✅ You're already linked to **" + DiscordBot.Esc(rec.Names.LastOrDefault()) + "**.";
-            if (!string.IsNullOrEmpty(rec.DiscordId)) return "❌ **" + DiscordBot.Esc(p.Name) + "** is already linked to another Discord account. They can type **!unlink** in game first.";
-            // one GUID per Discord account: move an older link
+            if (rec == null || !string.IsNullOrEmpty(rec.DiscordId)) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    Thread.Sleep(15000);   // let their game load so they see the chat message
+                    Link(rec, w.DiscordId, w.DiscordName, null, p.Name);
+                }
+                catch (Exception e) { Log.Error("links", "finishing link failed: " + e.Message); }
+            });
+        }
+
+        /// <summary>Links a GUID to a Discord account (from a confirmed /link, or by staff). Returns "ok" or an error.</summary>
+        public static string Link(PlayerRecord rec, string discordId, string discordName, string by, string nameNow = null)
+        {
+            if (rec == null) return "Unknown player.";
+            discordId = (discordId ?? "").Trim();
+            if (!Valid(discordId)) return "That isn't a Discord user ID. Turn on Developer Mode in Discord, then right-click the user → Copy User ID.";
+            if (string.IsNullOrWhiteSpace(discordName)) discordName = DiscordBot.UserName(discordId) ?? discordId;
+            string name = nameNow ?? rec.Names.LastOrDefault();
             var old = ByDiscord(discordId);
+            if (old == rec) return "ok";
+            string replaced = rec.DiscordId;
             lock (ServerLog.Sync)
             {
                 if (old != null) { old.DiscordId = null; old.DiscordName = null; old.LinkedAt = 0; }
                 rec.DiscordId = discordId; rec.DiscordName = discordName; rec.LinkedAt = U.Now();
             }
             ServerLog.MarkDirty();
-            Events.Add("info", "players", "LINK " + p.Name + " (GUID " + p.Guid + ") linked to Discord user " + discordName + (old != null ? " (moved from " + old.Names.LastOrDefault() + ")" : ""));
-            var v = new Dictionary<string, string> { { "name", p.Name }, { "discord", discordName } };
-            Say(Fill(T.LinkedChat, v));
+            Events.Add("info", "players", "LINK " + name + " (GUID " + rec.Guid + ") linked to Discord user " + discordName + (by != null ? " by " + by : "") +
+                (old != null ? " (moved from " + old.Names.LastOrDefault() + ")" : "") + (replaced != null && replaced != discordId ? " (replaced an older link)" : ""));
+            var v = new Dictionary<string, string> { { "name", name }, { "discord", discordName } };
+            if (by == null) Say(Fill(T.LinkedChat, v));
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
+                    if (replaced != null && replaced != discordId)
+                    {
+                        if (Valid(C.LinkedRoleId)) DiscordBot.SetRole(replaced, C.LinkedRoleId, false);
+                        if (Valid(C.BannedRoleId)) DiscordBot.SetRole(replaced, C.BannedRoleId, false);
+                    }
                     if (Valid(C.LinkedRoleId)) DiscordBot.SetRole(discordId, C.LinkedRoleId, true);
                     if (rec.BanType != null && C.LinkedBans && Valid(C.BannedRoleId)) DiscordBot.SetRole(discordId, C.BannedRoleId, true);
+                    DiscordBot.Dm(discordId, null, "🔗 " + Fill(T.LinkedDm, v), 0x5865F2);
                     Punish.SyncBlacklist(false);   // a linked player's ban now also goes in the blacklist
                     SyncRoleWhitelist();           // and a whitelisted role now lets them in
                 }
                 catch (Exception e) { Log.Debug("links", "after link: " + e.Message); }
             });
-            return "🔗 " + Fill(T.LinkedDm, v);
+            return "ok";
         }
 
-        /// <summary>Removes a link (from Discord /unlink, game !unlink or the manager).</summary>
+        /// <summary>Removes a link (from Discord /unlink or the manager).</summary>
         public static string Unlink(PlayerRecord rec, string by)
         {
             if (rec == null || string.IsNullOrEmpty(rec.DiscordId)) return "That player isn't linked.";
@@ -158,11 +198,6 @@ namespace MxbManager
             return lv != DiscordBot.Level.Public || roles.Any(wl.Contains);
         }
 
-        public static bool HasPendingCode(string guid)
-        {
-            lock (codes) return codes.Values.Any(x => x.Guid == guid && x.Expires > U.Now());
-        }
-
         public static void SyncRoleWhitelist()
         {
             lock (wlLock)
@@ -200,117 +235,5 @@ namespace MxbManager
         }
 
         public static bool Valid(string id) { return !string.IsNullOrWhiteSpace(id) && Regex.IsMatch(id.Trim(), @"^\d{15,22}$"); }
-
-        // ------------------------------------------------------------ game chat
-        /// <summary>Handles one chat line ("Name: text"). Only lines starting with ! matter.</summary>
-        public static void OnChat(string line)
-        {
-            lock (said)
-            {
-                foreach (var k in said.Where(kv => U.Now() - kv.Value > 15000).Select(kv => kv.Key).ToList()) said.Remove(k);
-                if (said.Keys.Any(s => line.EndsWith(s, StringComparison.Ordinal))) return;   // our own message echoed back
-            }
-            // the speaker is the LONGEST online name that prefixes the line, so a player named "Bob: !ban x" can't pose as Bob
-            var on = ServerLog.OnlineList().Where(p => !string.IsNullOrEmpty(p.Name) && line.StartsWith(p.Name + ": ", StringComparison.Ordinal))
-                                           .OrderByDescending(p => p.Name.Length).ToList();
-            if (on.Count == 0) return;
-            var who = on[0];
-            if (on.Count > 1 && on[1].Name == who.Name) return;   // two players with the same name: can't tell who said it
-            string text = line.Substring(who.Name.Length + 2).Trim();
-            if (!text.StartsWith("!")) return;
-            var m = Regex.Match(text, @"^!(\w+)\s*(.*)$");
-            if (!m.Success) return;
-            string cmd = m.Groups[1].Value.ToLower(), rest = m.Groups[2].Value.Trim();
-            var rec = ServerLog.GetRecord(who.Guid);
-            if (rec == null) return;
-
-            if (cmd == "link")
-            {
-                if (!C.LinkEnabled) return;
-                if (!C.Enabled || !DiscordBot.Connected) { Say(who.Name + ": Discord linking is offline right now."); return; }
-                if (!string.IsNullOrEmpty(rec.DiscordId)) { Say(who.Name + ": you're already linked to " + rec.DiscordName + ". Type !unlink to remove it."); return; }
-                string code = NewCode();
-                lock (codes)
-                {
-                    foreach (var k in codes.Where(kv => kv.Value.Guid == who.Guid).Select(kv => kv.Key).ToList()) codes.Remove(k);
-                    codes[code] = new Pending { Guid = who.Guid, Name = who.Name, Expires = U.Now() + 5 * 60000 };
-                }
-                Events.Add("info", "players", who.Name + " asked for a Discord link code");
-                Say(Fill(T.LinkCodeChat, new Dictionary<string, string> { { "name", who.Name }, { "code", code } }));
-                return;
-            }
-            if (cmd == "unlink")
-            {
-                if (string.IsNullOrEmpty(rec.DiscordId)) { Say(who.Name + ": you're not linked to a Discord account."); return; }
-                Unlink(rec, who.Name + " (in game)");
-                Say(who.Name + " is no longer linked to Discord.");
-                return;
-            }
-            InGameCommand(who, rec, cmd, rest);
-        }
-
-        static readonly Dictionary<string, string> gameCmds = new Dictionary<string, string> {
-            { "warn", "warn" }, { "unwarn", "unwarn" }, { "kick", "kick" }, { "tempban", "tempban" }, { "ban", "ban" }, { "permban", "ban" }, { "unban", "unban" } };
-
-        static void InGameCommand(OnlinePlayer who, PlayerRecord rec, string cmd, string rest)
-        {
-            if (!C.InGameCommands || !gameCmds.ContainsKey(cmd)) return;
-            if (string.IsNullOrEmpty(rec.DiscordId)) return;   // not linked: probably the game's own admin commands
-            string slash = gameCmds[cmd];
-            DiscordBot.Level level; List<string> roles;
-            if (!DiscordBot.MemberAccess(rec.DiscordId, out level, out roles)) { Say(who.Name + ": couldn't check your Discord roles right now."); return; }
-            string why;
-            if (!DiscordBot.Allowed(slash, level, roles, out why)) { Say(who.Name + ": you don't have permission for !" + cmd + "."); return; }
-            string by = who.Name;
-            Events.Add("info", "command", "in game: !" + cmd + " " + rest + " (by " + who.Name + ", Discord " + rec.DiscordName + ")");
-
-            // target: a quoted name, or the longest run of words that names a player
-            string target = null, after = rest;
-            var q = Regex.Match(rest, "^\"([^\"]+)\"\\s*(.*)$");
-            if (q.Success) { target = q.Groups[1].Value; after = q.Groups[2].Value.Trim(); }
-            OnlinePlayer tOn = null; PlayerRecord tRec = null; string err = null;
-            if (target != null) tRec = DiscordBot.Resolve(target, out tOn, out err);
-            else
-            {
-                var words = rest.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                for (int i = words.Length; i >= 1 && tRec == null; i--)
-                {
-                    string tryName = string.Join(" ", words.Take(i)); string e;
-                    var r = DiscordBot.Resolve(tryName, out tOn, out e);
-                    if (r != null) { tRec = r; after = string.Join(" ", words.Skip(i)); } else if (i == 1) err = e;
-                }
-            }
-            if (tRec == null) { Say(who.Name + ": " + (err ?? "usage: !" + cmd + " <player> ...")); return; }
-            string tName = tOn != null ? tOn.Name : tRec.Names.LastOrDefault();
-            string res;
-            switch (slash)
-            {
-                case "warn":
-                    if (after.Length == 0) { Say(who.Name + ": give a reason: !warn " + tName + " <reason>"); return; }
-                    res = Punish.Warn(tRec.Guid, tName, after, "in-game", by); break;
-                case "unwarn": res = Punish.ClearWarnings(tRec.Guid, after.Length > 0 ? after : "Cleared in game", by); break;
-                case "kick":
-                    if (tOn == null) { Say(who.Name + ": " + tName + " isn't online."); return; }
-                    if (after.Length == 0) { Say(who.Name + ": give a reason: !kick " + tName + " <reason>"); return; }
-                    res = Punish.Kick(tRec.Guid, tName, after, true, "in-game", by); break;
-                case "tempban":
-                    {
-                        int sp = after.IndexOf(' ');
-                        long secs = Punish.ParseDuration(sp < 0 ? after : after.Substring(0, sp));
-                        string why2 = sp < 0 ? "" : after.Substring(sp + 1).Trim();
-                        if (secs <= 0 || why2.Length == 0) { Say(who.Name + ": usage: !tempban " + tName + " 2h <reason>"); return; }
-                        res = Punish.Ban(tRec.Guid, tName, "ban-temp", secs, why2, true, "in-game", by); break;
-                    }
-                case "ban":
-                    if (after.Length == 0) { Say(who.Name + ": give a reason: !ban " + tName + " <reason>"); return; }
-                    res = Punish.Ban(tRec.Guid, tName, "ban-perm", 0, after, true, "in-game", by); break;
-                case "unban":
-                    if (tRec.BanType == null) { Say(who.Name + ": " + tName + " isn't banned."); return; }
-                    res = Punish.Unban(tRec.Guid, after.Length > 0 ? after : "Unbanned in game", "in-game", by); break;
-                default: return;
-            }
-            if (!res.StartsWith("ok")) Say(who.Name + ": " + res);
-            else if (slash == "unwarn" || slash == "unban") Say(who.Name + ": done (" + cmd + " " + tName + ").");
-        }
     }
 }
