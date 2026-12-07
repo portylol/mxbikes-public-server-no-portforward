@@ -88,9 +88,13 @@ Commands include `/status`, `/players`, `/player`, `/link`, `/reportplayer`, `/w
 
 ### Linking Discord accounts
 
-1. In your Discord the player types `/link` with their in-game name, race number or GUID.
+**Automatic, for players with the MXB In-game Plugin:** they just join with Discord open. The plugin puts their GUID in their Discord status, and when that GUID connects to your server the bot links them (chat says so, the bot DMs them, they get the **Linked role** if you set one). This needs the bot's **Presence Intent**: discord.com/developers → your app → **Bot** → **Privileged Gateway Intents** → turn on **Presence Intent**, then reconnect the bot. Without it the bot still works, links just aren't automatic (Events tells you). Turn it off in **Settings → Account Linking → Link MXB In-game Plugin players automatically**.
+
+Otherwise, with a command:
+
+1. In your Discord the player types `/link code:` with the link code from the plugin's settings window (`MXB-XXXX-…`), or `/link player:` with their in-game name, race number or GUID.
 2. They join the server (or leave and join again) within 5 minutes. Only the owner of a GUID can connect with it, so that proves it's them. A few seconds after they connect, chat says they're linked, the bot DMs them, and they get the **Linked role** if you set one.
-3. `/unlink` in Discord removes it. Staff can unlink anyone with `/unlink player:<name>` or the button on the player card.
+3. **Only admins can remove a link**: `/unlink player:<name>` in Discord, **Remove that link** in a ticket, or the button on the player card. Players can't unlink themselves, so a link can't be dropped to dodge a ban.
 
 Staff can also link anyone by hand: open the player's card in the manager, click **Link Discord** and paste their Discord user ID (Developer Mode on → right-click the user → Copy User ID).
 

@@ -438,7 +438,7 @@ namespace MxbManager
                     return;
                 case "unlink":
                     {
-                        if (!Allowed("unban", lvl, roles, out why) && lvl < Level.Mod) { Ephemeral(id, token, "Only staff can do that."); return; }
+                        if (lvl < Level.Admin) { Ephemeral(id, token, "Only admins can remove a Discord link."); return; }
                         var rec = ServerLog.GetRecord(parts[2]);
                         string r = Links.Unlink(rec, by + " (ticket)");
                         Ephemeral(id, token, r == "ok" ? "✅ Unlinked." : r);
