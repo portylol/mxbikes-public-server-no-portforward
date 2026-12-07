@@ -34,6 +34,10 @@ namespace MxbManager
         public string AdminPasswordSalt = "";
         public string AdminPasswordNew;             // write-only from the page: a new password to set
         public bool AdminPasswordClear;             // write-only from the page: remove the password
+        // forced on players who join your server (Settings → Player Settings on Your Server): "" = their choice, "on", "off"
+        public string ForceNotices = "";
+        public string ForcePlayitFromList = "";
+        public string ForceMessage = "";            // shown in the players' pop-up under the list
     }
 
     public static class Plugin

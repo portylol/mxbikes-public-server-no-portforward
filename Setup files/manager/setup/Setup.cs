@@ -23,7 +23,7 @@ namespace MxbSetup
 {
     static class Program
     {
-        public const string Version = "1.2.3";
+        public const string Version = "1.2.4";
         public const string DiscordUrl = "https://discord.gg/vu7sV8kNUc";
         public const string GitHubUrl = "https://github.com/portylol/mxbikes-server-no-portforward";
         public const string Email = "hvhh121411@gmail.com";

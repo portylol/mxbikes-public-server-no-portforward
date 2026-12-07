@@ -423,6 +423,7 @@ body:has(.savebar.show) #toast{bottom:86px}
         <div class="note small" style="margin-top:18px"><b>How the relay works.</b> With the relay on (the default), playit sends traffic to UDP <b id="sPub"></b> as before. The manager listens there and passes each connection to the game, which runs on UDP <b id="sInt"></b>. That middle step lets the manager measure every connection and drop or block it instantly. Your playit tunnel settings don't need to change.</div>
         <div class="note warn small">Start the server from this manager, not your own shortcut or .bat. A shortcut that starts the game on the public port collides with the relay.</div>
       </div>
+      <div id="sx-chatmsgs"><div style="margin-top:14px"><button class="b" id="chatSendNow">Send one now</button> <span class="muted small">Sends the next message straight away (save your changes first).</span></div></div>
       <div id="sx-windows">
         <div class="note small" style="margin-top:18px">🖥️ When the manager runs in the background, look for its icon in the <b>system tray</b> (bottom-right, by the clock; it may be under the <b>^</b> arrow). Double-click it to open this window, right-click → <b>Quit manager</b> to close it. Closing this window never stops the server.</div>
       </div>
@@ -519,6 +520,7 @@ async function api(path, body){
   if(!r.ok && r.status===403) throw new Error("Session expired - reload the page");
   return r.json();
 }
+document.addEventListener("click", e => { if(e.target && e.target.id === "chatSendNow") act("/api/chat/sendnow", {}, "Sent to game chat"); });
 async function act(path, body, okMsg){
   try{ const r = await api(path, body); if(r && r.ok === false){ toast(r.error || "Failed", true); return r; } if(okMsg) toast(okMsg); return r; }
   catch(e){ toast(e.message, true); }
@@ -1086,6 +1088,12 @@ const SET_PAGES = [
     ["BanAlsoBlacklist","bool","Bans also add the player to the blacklist file",""],
     ["WhitelistFile","text","Whitelist file name","In the server folder."],["BlacklistFile","text","Blacklist file name","In the server folder."],
     ["WhitelistReloadCmd","text","Whitelist reload command",""],["BlacklistReloadCmd","text","Blacklist reload command",""]]},
+  {g:"Server", id:"chatmsgs", ic:"💬", name:"Chat Messages", desc:"Messages the manager sends to game chat every so often: your rules, Discord invite, tips.", fields:[
+    ["ChatMessagesOn","bool","Send timed chat messages",""],
+    ["ChatMessages","lines","Messages","One message per line. Use | to split one message over several chat lines. {players}, {track}, {server} and {time} are filled in. Lines starting with ! are skipped (those are server commands)."],
+    ["ChatMessageMinutes","int","Every (minutes)","1 to 1440."],
+    ["ChatMessagesRandom","bool","Random order","Off = in order, top to bottom."],
+    ["ChatMessagesNeedPlayers","bool","Only while someone is on the server","On = nothing is sent to an empty server."]]},
   {g:"Moderation", id:"chat", ic:"💬", name:"Chat Messages", desc:"What players see in chat when someone is kicked or banned. {name} {admin} {reason} {type} {length} {expires}; a | starts a new chat line.", fields:[
     ["KickAnnounce","text","Kick message",""],
     ["BanAnnounce","text","Ban message",""],
@@ -1111,7 +1119,6 @@ const SET_PAGES = [
     ["Discord.Commands","cmds","Each command","Turn single commands off, or lock one to specific role IDs (that replaces who can normally use it; admins can always use enabled commands). Turning a command off removes it from Discord's / menu. /member warn, /member ban… (for Discord users) follow the switch and lock of /warn, /ban…"]]},
   {g:"Discord", id:"linking", ic:"🔗", name:"Account Linking", desc:"Players connect their Discord account to their MX Bikes rider: they type /link with their in-game name, race number or GUID in your Discord, then join the server within 5 minutes to prove it's them. Staff can also link anyone by hand from the player card. One rider per Discord account.", fields:[
     ["Discord.LinkEnabled","bool","Allow players to link accounts","Adds /link (players) and /unlink (admins only) to Discord."],
-    ["Discord.AutoLink","bool","Link MXB In-game Plugin players automatically","Players with the plugin and Discord open are linked as soon as they join: the plugin puts their GUID in their Discord status and the bot reads it. Needs the Presence Intent: discord.com/developers → your app → Bot → Privileged Gateway Intents → Presence Intent. If it's off, the bot still works and Events says so. Players it can't link use the link code from the plugin's settings window with /link code:."],
     ["Discord.LinkedRoleId","id","Linked role ID","Optional. Given to everyone who links. The bot needs Manage Roles and its role must be above this role."],
     ["Discord.BannedRoleId","id","Banned role ID","Optional. Given to linked players while they're banned, removed when the ban ends."],
     ["Discord.RequireLink","bool","Require a linked Discord account to play","Players must be in your Discord server and have linked their rider. Others are told how (invite + /link) and removed after the same 30 s as banned players. If the bot is offline nobody is removed for this."],
@@ -1155,6 +1162,10 @@ const SET_PAGES = [
     ["Plugin.BanNoticeSeconds","int","Ban notice (seconds)","0 to 60. Shown when a banned player joins."],
     ["Plugin.AutoUpdate","bool","Update the plugin automatically","Installs new plugin versions while MX Bikes is closed."],
     ["Plugin.GameDir","text","MX Bikes folder","Your Steam MX Bikes folder. Leave empty to find it automatically."]]},
+  {g:"In-game", id:"forced", ic:"🔒", name:"Player Settings on Your Server", desc:"Force MXB In-game Plugin settings on everyone who joins your server. When they join, players with the plugin get a pop-up listing what your server forces, and those switches are locked in their settings window while they're on your server. Their own choices come back when they leave. Uses the relay (on by default), so nothing else needs opening.", fields:[
+    ["Plugin.ForceNotices","force","Kick and ban notices","Force on so players always see who kicked or banned them, why and for how long."],
+    ["Plugin.ForcePlayitFromList","force","Join through playit from the server list",""],
+    ["Plugin.ForceMessage","text","Pop-up message","Optional. Shown in the pop-up under the list, e.g. \"Notices are required here.\""]]},
   {g:"Data", id:"stats", ic:"🔔", name:"Alerts", desc:"", fields:[
     ["AlertKeywords","list","Alert keywords","Comma separated. An alert is raised when any console line contains one."]]},
   {g:"Data", id:"logging", ic:"📝", name:"Logging", desc:"", fields:[
@@ -1174,6 +1185,8 @@ function sRow([k,type,label,hint], val){
   if(type==="bool") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc sw-c"><label class="sw"><input type="checkbox" id="${id}" ${val?"checked":""}><i></i></label></div></div>`;
   if(type==="vis"){ const o=[["all","Everyone"],["staff","Staff only"],["off","Hidden"]]; return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><select id="${id}">${o.map(([a,b])=>`<option value="${a}" ${(val||"all")===a?"selected":""}>${b}</option>`).join("")}</select></div></div>`; }
   if(type==="password") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><input id="${id}" type="password" value="" autocomplete="new-password" placeholder="${PLG && PLG.passwordSet ? "•••• set: type to change" : "Not set"}"></div></div>`;
+  if(type==="lines") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><textarea id="${id}" rows="6" spellcheck="true" placeholder="Welcome to {server}! Be respectful.|Join our Discord: discord.gg/...">${esc((val||[]).join("\n"))}</textarea></div></div>`;
+  if(type==="force"){ const o=[["","Player's choice"],["on","Force on"],["off","Force off"]]; return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><select id="${id}">${o.map(([a,b])=>`<option value="${a}" ${(val||"")===a?"selected":""}>${b}</option>`).join("")}</select></div></div>`; }
   if(type==="textarea") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><textarea id="${id}" rows="3" spellcheck="false">${esc(val ?? "")}</textarea></div></div>`;
   if(type==="cmds") return `<div class="srow srow-wide" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc" id="${id}">${cmdsTable(val)}</div></div>`;
   const v = (type==="list"||type==="roles") ? (val||[]).join(", ") : (val ?? "");
@@ -1190,7 +1203,7 @@ function cmdsTable(rules){
 }
 async function loadCmds(){ try { const s = await api("/api/discord/status"); DCMDS = s.commandList || []; const el = $("#"+sid("Discord.Commands")); if(el){ const keepDirty = setDirty; el.innerHTML = cmdsTable(getPath(CFG,"Discord.Commands")); if(!keepDirty){ setSnap = sCollect(); markDirty(); } } } catch(e){} }
 function sRead([k,type]){ const el=$("#"+sid(k)); if(!el) return undefined; if(type==="bool") return el.checked;
-  if(type==="cmds"){ if(!DCMDS) return getPath(CFG,k)||[]; const rows=[...el.querySelectorAll("tr[data-cmd]")].map(tr => ({Name:tr.dataset.cmd, Enabled:tr.querySelector(".cOn").checked, RoleIds:tr.querySelector(".cRoles").value.split(",").map(s=>s.trim()).filter(Boolean)})); return rows.filter(r => !r.Enabled || r.RoleIds.length); } if(type==="int") return parseInt(el.value)||0; if(type==="list"||type==="roles") return el.value.split(",").map(s=>s.trim()).filter(Boolean); return el.value; }
+  if(type==="cmds"){ if(!DCMDS) return getPath(CFG,k)||[]; const rows=[...el.querySelectorAll("tr[data-cmd]")].map(tr => ({Name:tr.dataset.cmd, Enabled:tr.querySelector(".cOn").checked, RoleIds:tr.querySelector(".cRoles").value.split(",").map(s=>s.trim()).filter(Boolean)})); return rows.filter(r => !r.Enabled || r.RoleIds.length); } if(type==="int") return parseInt(el.value)||0; if(type==="list"||type==="roles") return el.value.split(",").map(s=>s.trim()).filter(Boolean); if(type==="lines") return el.value.split("\n").map(s=>s.trim()).filter(Boolean); return el.value; }
 const sCollect = () => JSON.stringify(SET_ALL.map(sRead));
 function renderSettings(){
   if(!CFG) return;

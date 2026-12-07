@@ -29,7 +29,6 @@ namespace MxbManager
 
         // ---- linking Discord accounts to in-game GUIDs
         public bool LinkEnabled = true;              // /link and !link
-        public bool AutoLink = true;                 // MXB In-game Plugin players are linked when they join (reads Discord statuses: needs the Presence Intent)
         public string LinkedRoleId = "";             // optional role given to linked members
         public List<string> WhitelistRoleIds = new List<string>();
         public bool StripRolesOnBan = true;          // banned (game or Discord): all roles removed and kept, Banned role given; restored on unban
@@ -152,7 +151,6 @@ namespace MxbManager
                 try { var s = ws; if (s != null) s.Abort(); } catch { }
                 if (gateway != null && gateway.IsAlive) gateway.Join(5000);   // let the old connection finish before the new one starts
                 connected = false; botName = null; lastError = null; seq = -1;
-                PresencesRefused = false;   // try the Presence Intent again (it may have been turned on since)
                 Start();
             }
         }
@@ -161,8 +159,7 @@ namespace MxbManager
         public static void OnConfigSaved(DiscordConfig before)
         {
             var n = C;
-            bool changed = before == null || before.Enabled != n.Enabled || (before.BotToken ?? "") != (n.BotToken ?? "") || (before.GuildId ?? "") != (n.GuildId ?? "") ||
-                before.AutoLink != n.AutoLink || before.LinkEnabled != n.LinkEnabled;   // these change the bot's intents
+            bool changed = before == null || before.Enabled != n.Enabled || (before.BotToken ?? "") != (n.BotToken ?? "") || (before.GuildId ?? "") != (n.GuildId ?? "");
             bool dead = n.Enabled && !connected;
             if (changed || dead) ThreadPool.QueueUserWorkItem(delegate { Restart(); });
             else if (connected && ((before.ShowPresence != n.ShowPresence))) Send(new Dictionary<string, object> { { "op", 3 }, { "d", Presence() } }, CancellationToken.None);
@@ -427,12 +424,6 @@ namespace MxbManager
                     {
                         int code = ws.CloseStatus.HasValue ? (int)ws.CloseStatus.Value : 0;
                         if (code == 4004) { fatal = true; lastError = "Discord rejected the bot token (check it in the Discord tab)"; Events.Add("error", "discord", lastError); }
-                        else if (code == 4014 && askedPresences)
-                        {   // the Presence Intent isn't switched on for this bot: carry on without automatic linking
-                            PresencesRefused = true;
-                            lastError = "Discord refused the Presence Intent";
-                            Events.Add("warn", "discord", "Automatic linking for MXB In-game Plugin players is off: turn on the Presence Intent for your bot (discord.com/developers → your app → Bot → Privileged Gateway Intents → Presence Intent), then reconnect the bot. /link still works.");
-                        }
                         else if (code == 4014 || code == 4013) { fatal = true; lastError = "Discord refused the bot's intents (" + code + ")"; Events.Add("error", "discord", lastError); }
                         else lastError = "Gateway closed (" + code + " " + ws.CloseStatusDescription + ")";
                         return;
@@ -468,7 +459,7 @@ namespace MxbManager
                                     catch (Exception e) { if (!hbToken.IsCancellationRequested) { lastError = "heartbeat failed: " + e.Message; try { ws.Abort(); } catch { } } }
                                 });
                                 await Send(ws, new Dictionary<string, object> { { "op", 2 }, { "d", new Dictionary<string, object> {
-                                    { "token", C.BotToken.Trim() }, { "intents", Intents() },
+                                    { "token", C.BotToken.Trim() }, { "intents", 1 },
                                     { "properties", new Dictionary<string, object> { { "os", "windows" }, { "browser", "mxb-server-manager" }, { "device", "mxb-server-manager" } } },
                                     { "presence", Presence() } } } }, ct);
                                 break;
@@ -494,41 +485,6 @@ namespace MxbManager
             }
         }
         static Action readyCallback;
-
-        // Guilds (1), plus guild presences (256) for automatic linking: members' Discord statuses carry their GUID
-        // when they play with the MXB In-game Plugin. Presences is a privileged intent; if Discord refuses it, the bot
-        // reconnects without it.
-        public static bool PresencesRefused;
-        static bool askedPresences;
-        static int Intents()
-        {
-            askedPresences = C.LinkEnabled && C.AutoLink && !PresencesRefused;
-            return 1 | (askedPresences ? 256 : 0);
-        }
-        public static bool PresencesOn { get { return connected && askedPresences; } }
-
-        // A member's status: any activity whose party id is "mxb:<GUID>" (set by the MXB In-game Plugin) claims that GUID.
-        static void OnPresence(Dictionary<string, object> p)
-        {
-            if (p == null) return;
-            var user = p.ContainsKey("user") ? p["user"] as Dictionary<string, object> : null;
-            if (user == null || !user.ContainsKey("id")) return;
-            string uid = Convert.ToString(user["id"]);
-            string uname = user.ContainsKey("global_name") && user["global_name"] != null ? Convert.ToString(user["global_name"]) :
-                           user.ContainsKey("username") && user["username"] != null ? Convert.ToString(user["username"]) : null;
-            string guid = null;
-            var acts = p.ContainsKey("activities") ? p["activities"] as object[] : null;
-            if (acts == null && p.ContainsKey("activities") && p["activities"] is System.Collections.ArrayList) acts = ((System.Collections.ArrayList)p["activities"]).ToArray();
-            foreach (var o in acts ?? new object[0])
-            {
-                var a = o as Dictionary<string, object>;
-                var party = a != null && a.ContainsKey("party") ? a["party"] as Dictionary<string, object> : null;
-                string pid = party != null && party.ContainsKey("id") ? Convert.ToString(party["id"]) : null;
-                var m = pid == null ? null : Regex.Match(pid, @"^mxb:([0-9A-Fa-f]{8,40})$");
-                if (m != null && m.Success) { guid = m.Groups[1].Value.ToUpperInvariant(); break; }
-            }
-            Links.OnPresence(uid, uname, guid);
-        }
 
         static string lastPresence;
         static Dictionary<string, object> Presence()
@@ -562,14 +518,7 @@ namespace MxbManager
                     }
                 });
             }
-            else if (t == "GUILD_CREATE" && d != null && (string)d["id"] == C.GuildId)
-            {
-                guildName = d.ContainsKey("name") ? (string)d["name"] : null;
-                var ps = d.ContainsKey("presences") ? d["presences"] as object[] : null;
-                if (ps == null && d.ContainsKey("presences") && d["presences"] is System.Collections.ArrayList) ps = ((System.Collections.ArrayList)d["presences"]).ToArray();
-                foreach (var o in ps ?? new object[0]) { try { OnPresence(o as Dictionary<string, object>); } catch { } }
-            }
-            else if (t == "PRESENCE_UPDATE" && d != null && Convert.ToString(d.ContainsKey("guild_id") ? d["guild_id"] : "") == C.GuildId) OnPresence(d);
+            else if (t == "GUILD_CREATE" && d != null && (string)d["id"] == C.GuildId) guildName = d.ContainsKey("name") ? (string)d["name"] : null;
             else if (t == "INTERACTION_CREATE") { lastInteractionAt = U.Now(); var dd = d; ThreadPool.QueueUserWorkItem(delegate { try { Interaction(dd); } catch (Exception e) { Log.Error("discord", "Command failed: " + e.Message); } }); }
             await Task.FromResult(0);
         }

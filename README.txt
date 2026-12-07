@@ -86,11 +86,15 @@ Direct connect can't send a server password, so leave the password empty if play
 
 Commands include `/status`, `/players`, `/player`, `/link`, `/reportplayer`, `/warn`, `/unwarn`, `/kick`, `/tempban`, `/ban`, `/unban`, `/punishments`, `/say`, `/restart` and `/console`. Every command is logged with the Discord user who ran it.
 
+### Chat messages
+
+**Settings → Chat Messages**: messages the manager sends to game chat every few minutes, such as your rules, Discord invite or tips. One message per line; `|` splits a message over several chat lines; `{players}`, `{track}`, `{server}` and `{time}` are filled in. Random or in order, and optionally only while someone is on the server. **Send one now** tries it straight away.
+
+### Forcing player settings (MXB In-game Plugin)
+
+**Settings → Player Settings on Your Server**: force plugin settings (for example kick and ban notices) on everyone who joins. When a player with the plugin joins, it asks your server for its rules through the relay. Your manager answers, and the player gets a pop-up listing what you force, plus your message if you set one. Those switches are locked in their settings window while they're on your server. The manager's Events show who joined with the plugin. This needs the relay (on by default); players without the plugin aren't affected.
+
 ### Linking Discord accounts
-
-**Automatic, for players with the MXB In-game Plugin:** they just join with Discord open. The plugin puts their GUID in their Discord status, and when that GUID connects to your server the bot links them (chat says so, the bot DMs them, they get the **Linked role** if you set one). This needs the bot's **Presence Intent**: discord.com/developers → your app → **Bot** → **Privileged Gateway Intents** → turn on **Presence Intent**, then reconnect the bot. Without it the bot still works, links just aren't automatic (Events tells you). Turn it off in **Settings → Account Linking → Link MXB In-game Plugin players automatically**.
-
-Otherwise, with a command:
 
 1. In your Discord the player types `/link code:` with the link code from the plugin's settings window (`MXB-XXXX-…`), or `/link player:` with their in-game name, race number or GUID.
 2. They join the server (or leave and join again) within 5 minutes. Only the owner of a GUID can connect with it, so that proves it's them. A few seconds after they connect, chat says they're linked, the bot DMs them, and they get the **Linked role** if you set one.

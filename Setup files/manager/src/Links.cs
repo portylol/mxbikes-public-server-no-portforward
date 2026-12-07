@@ -8,10 +8,7 @@
 //   3. Game chat says "Bob is now linked to Discord user X". If that wasn't them, staff can unlink.
 // Staff can also link anyone by hand from the player card in the manager.
 //
-// Players with the MXB In-game Plugin are linked automatically: the plugin puts "mxb:<GUID>" in their Discord status
-// (Rich Presence party id) while they're on a server. The bot reads members' statuses (Presence Intent). When a GUID
-// connects here and a member's status started claiming that GUID around the same time, that member is linked.
-// If that didn't work (Discord closed, status turned off, intent off), the plugin's link code does it:
+// Players with the MXB In-game Plugin can use the link code from its settings window instead of a name:
 //   /link code:MXB-XXXX-...  (the GUID in base32 with a check), then join to confirm, like /link player:.
 // Only admins can remove a link (Discord /unlink, the ticket button, or the manager).
 using System;
@@ -61,71 +58,6 @@ namespace MxbManager
         public static bool HasPendingLink(string guid)
         {
             lock (pending) { Pending p; return guid != null && pending.TryGetValue(guid, out p) && p.Expires > U.Now(); }
-        }
-
-        // ------------------------------------------------------------ automatic linking (MXB In-game Plugin)
-        class Claim { public string DiscordId, DiscordName, Guid; public long Since; }
-        static readonly Dictionary<string, Claim> claims = new Dictionary<string, Claim>();   // by Discord user id
-        static readonly HashSet<string> autoBusy = new HashSet<string>();
-        static readonly Dictionary<string, long> autoWarned = new Dictionary<string, long>();
-        const long AutoBefore = 90000, AutoAfter = 180000;   // the status may appear up to 1.5 min before or 3 min after the join
-
-        /// <summary>A member's Discord status changed. guid = the GUID their MXB In-game Plugin claims, or null.</summary>
-        public static void OnPresence(string discordId, string discordName, string guid)
-        {
-            if (!Valid(discordId)) return;
-            lock (claims)
-            {
-                Claim c;
-                if (guid == null) { claims.Remove(discordId); return; }
-                if (claims.TryGetValue(discordId, out c) && c.Guid == guid) { if (discordName != null) c.DiscordName = discordName; return; }
-                claims[discordId] = new Claim { DiscordId = discordId, DiscordName = discordName, Guid = guid, Since = U.Now() };
-            }
-            TryAuto(guid);
-        }
-
-        public static int ClaimCount() { lock (claims) return claims.Count; }
-
-        /// <summary>Links a GUID that just connected to the one member whose status claims it, if the timing fits.</summary>
-        public static void TryAuto(string guid)
-        {
-            if (guid == null || !C.LinkEnabled || !C.AutoLink) return;
-            var on = ServerLog.OnlineList().FirstOrDefault(p => guid.Equals(p.Guid, StringComparison.OrdinalIgnoreCase));
-            if (on == null) return;
-            var rec = ServerLog.GetRecord(on.Guid);
-            if (rec == null || !string.IsNullOrEmpty(rec.DiscordId)) return;
-            List<Claim> mine;
-            lock (claims) mine = claims.Values.Where(c => guid.Equals(c.Guid, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (mine.Count == 0) return;
-            if (mine.Count > 1) { WarnOnce(guid, "Automatic link skipped: " + mine.Count + " Discord accounts claim " + on.Name + " (GUID " + on.Guid + "). Link them by hand or with /link."); return; }
-            var cl = mine[0];
-            long d = cl.Since - on.Joined;
-            if (d < -AutoBefore || d > AutoAfter) return;   // an old status, not this join
-            var other = ByDiscord(cl.DiscordId);
-            if (other != null) { WarnOnce(guid, "Automatic link skipped: Discord user " + (cl.DiscordName ?? cl.DiscordId) + " is already linked to " + other.Names.LastOrDefault() + ", not " + on.Name + ". An admin can change it."); return; }
-            if (HasPendingLink(on.Guid)) return;   // a /link is waiting for this join: let it finish
-            lock (autoBusy) { if (!autoBusy.Add(on.Guid)) return; }
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                try
-                {
-                    Thread.Sleep((int)Math.Max(0, Math.Min(12000, 12000 - (U.Now() - on.Joined))));   // let their game load so they see the chat message
-                    var now = ServerLog.GetRecord(on.Guid);
-                    if (now == null || !string.IsNullOrEmpty(now.DiscordId) || ByDiscord(cl.DiscordId) != null) return;
-                    if (!ServerLog.OnlineList().Any(p => p.Guid == on.Guid)) return;
-                    lock (claims) { Claim c2; if (!claims.TryGetValue(cl.DiscordId, out c2) || c2.Guid != cl.Guid) return; }
-                    Events.Add("info", "players", "Automatic link (MXB In-game Plugin): " + on.Name + " is Discord user " + (cl.DiscordName ?? cl.DiscordId));
-                    Link(now, cl.DiscordId, cl.DiscordName, null, on.Name);
-                }
-                catch (Exception e) { Log.Error("links", "automatic link failed: " + e.Message); }
-                finally { lock (autoBusy) autoBusy.Remove(on.Guid); }
-            });
-        }
-
-        static void WarnOnce(string guid, string msg)
-        {
-            lock (autoWarned) { long t; if (autoWarned.TryGetValue(guid, out t) && U.Now() - t < 3600000) return; autoWarned[guid] = U.Now(); }
-            Events.Add("warn", "players", msg);
         }
 
         // ------------------------------------------------------------ link codes (from the plugin's settings window)
@@ -204,7 +136,7 @@ namespace MxbManager
                 if (!pending.TryGetValue(p.Guid, out w)) w = null;
                 else pending.Remove(p.Guid);
             }
-            if (w == null) { TryAuto(p.Guid); return; }   // no /link waiting: maybe their plugin's Discord status links them
+            if (w == null) return;
             if (w.Expires < U.Now() || !C.LinkEnabled) return;
             var rec = ServerLog.GetRecord(p.Guid);
             if (rec == null || !string.IsNullOrEmpty(rec.DiscordId)) return;

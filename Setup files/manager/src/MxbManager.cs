@@ -48,6 +48,12 @@ namespace MxbManager
         public string KickAnnounce = "{name} was kicked by {admin}|Reason: {reason}";
         public string BanAnnounce = "{name} was {type} by {admin}|Reason: {reason}|Expires: {expires}";
         public bool AlwaysAnnounceBans = true;   // show type, length and reason in chat for every ban of an online player
+        // timed chat messages (Settings → Chat Messages)
+        public bool ChatMessagesOn = false;
+        public List<string> ChatMessages = new List<string>();
+        public int ChatMessageMinutes = 10;
+        public bool ChatMessagesRandom = true;
+        public bool ChatMessagesNeedPlayers = true;
         public int PunishDelaySec = 5;           // seconds between the chat notice and the kick/ban, so the player can read it
         public string DefaultAdmin = "Admin";    // admin name used for console commands (!warn, !tempban, ...)
         // Banned players who try to join: let them in for a few seconds, show why in chat, then remove them.
@@ -1589,6 +1595,11 @@ namespace MxbManager
                 var iep = (IPEndPoint)ep;
                 var ip = U.Norm(iep.Address);
                 string key = ip + ":" + iep.Port;
+                if (PluginTalk.IsQuery(buf, n))
+                {   // the MXB In-game Plugin asking for this server's rules: answered here, never passed to the game
+                    if (!Program.Cfg.RelayBlocked.Any(r => U.IpMatch(ip, r))) { try { PluginTalk.Handle(s, buf, n, ep, key); } catch (Exception e) { Log.Debug("plugin", e.Message); } }
+                    continue;
+                }
                 Flow f;
                 lock (flows)
                 {
@@ -2408,6 +2419,7 @@ namespace MxbManager
                 case "/api/update/check": return Updates.Check(method == "POST");
                 case "/api/update/install": if (method != "POST") return new { ok = false, error = "Use POST" }; return Updates.Install();
                 case "/api/update/status": return Updates.Status();
+                case "/api/chat/sendnow": { if (method != "POST") return new { ok = false, error = "Use POST" }; string r = ChatMessages.SendNow(); return r == "ok" ? (object)new { ok = true } : new { ok = false, error = r }; }
                 case "/api/plugin/status": return Plugin.Status();
                 case "/api/plugin/check": return Plugin.CheckRelease(true);
                 case "/api/plugin/install": if (method != "POST") return new { ok = false, error = "Use POST" }; return Plugin.Install();
@@ -2685,7 +2697,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
     // ------------------------------------------------------------------ main
     public static class Program
     {
-        public const string Version = "1.2.3";
+        public const string Version = "1.2.4";
         public static Config Cfg;
         public static string ManagerDir;
         static string cfgPath;
@@ -2818,6 +2830,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
                     try { NetMon.SampleAdapters(); Relay.Sample(NetMon.Rx, NetMon.Tx); ServerLog.SaveHistoryIfDirty(); } catch (Exception e) { LoopError("sampler", e); }
                     if (U.Now() - lastCleanup > 3600000) { lastCleanup = U.Now(); Log.Cleanup(Cfg.LogRetentionDays); }
                     if (U.Now() - lastPunishTick > 5000) { lastPunishTick = U.Now(); try { Punish.Tick(); } catch (Exception e) { LoopError("punishments", e); } }
+                    try { ChatMessages.Tick(); } catch (Exception e) { LoopError("chat-messages", e); }
                     Thread.Sleep(1000);
                 }
             });
