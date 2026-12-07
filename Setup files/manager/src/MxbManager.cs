@@ -2708,7 +2708,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
     // ------------------------------------------------------------------ main
     public static class Program
     {
-        public const string Version = "1.2.5";
+        public const string Version = "1.2.6";
         public static Config Cfg;
         public static string ManagerDir;
         static string cfgPath;

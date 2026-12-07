@@ -152,7 +152,9 @@ namespace MxbManager
                     case "poll": Poll(guid, g("ack"), from, key, f); break;
                     case "login1": Login1(guid, key, f); break;
                     case "login2": Login2(guid, g("nonce"), g("proof"), key, f); break;
-                    case "players": if (Auth(g("token"), guid, f) != null) Players(f); break;
+                    case "players": Players(f); break;
+                    case "info": Info(f); break;
+                    case "card": Card(guid, g("token"), g("num"), g("name"), f); break;
                     case "act": { var ses = Auth(g("token"), guid, f); if (ses != null) Act(ses, g("action"), g("num"), g("name"), One(g("reason"), 120), f); break; }
                     default: f("ok", "0"); f("error", "unknown request"); break;
                 }
@@ -277,15 +279,83 @@ namespace MxbManager
             return s;
         }
 
+        static string Dur(long sec) { var s = TimeSpan.FromSeconds(Math.Max(0, sec)); return s.TotalDays >= 1 ? (int)s.TotalDays + "d " + s.Hours + "h" : s.TotalHours >= 1 ? (int)s.TotalHours + "h " + s.Minutes + "m" : s.Minutes + "m"; }
+        static string Ago(long t) { if (t <= 0) return "never"; var s = TimeSpan.FromMilliseconds(U.Now() - t); return s.TotalDays >= 1 ? (int)s.TotalDays + "d ago" : s.TotalHours >= 1 ? (int)s.TotalHours + "h ago" : Math.Max(1, (int)s.TotalMinutes) + "m ago"; }
+
+        // the server at a glance, for the menu's Server page and the on-track widget
+        static void Info(Action<string, string> f)
+        {
+            var c = Program.Cfg;
+            var online = ServerLog.OnlineList();
+            f("ok", "1");
+            f("server", c.JoinName);
+            f("running", Server.Running ? "1" : "0");
+            f("players", online.Count(x => !x.Spectator).ToString());
+            f("spectators", online.Count(x => x.Spectator).ToString());
+            f("max", Stats.IniGet("connection", "maxclient") ?? "");
+            f("track", ServerLog.CurrentTrack ?? Stats.IniGet("event", "track") ?? "");
+            f("session", string.IsNullOrEmpty(ServerLog.Session) ? "" : System.Text.RegularExpressions.Regex.Replace(ServerLog.Session, @"\s+-\s+\[.*$", ""));
+            if (Server.Running) f("uptime", Dur((U.Now() - Server.StartedAt) / 1000));
+            string rm = Stats.IniGet("race", "race_minutes"), pr = Stats.IniGet("race", "practice_length"), wu = Stats.IniGet("race", "warmup_length");
+            if (!string.IsNullOrEmpty(rm)) f("race", rm + " min");
+            if (!string.IsNullOrEmpty(pr)) f("practice", pr + " min");
+            if (!string.IsNullOrEmpty(wu)) f("warmup", wu + " min");
+            string cond = Stats.IniGet("weather", "conditions");
+            f("weather", cond == "1" ? "Cloudy" : cond == "2" ? "Rainy" : "Clear");
+            var d = c.Discord;
+            if (d != null && !string.IsNullOrWhiteSpace(d.InviteUrl)) f("discord", d.InviteUrl.Trim());
+            if (!string.IsNullOrWhiteSpace(c.PlayitAddress)) f("address", c.PlayitAddress.Trim());
+            if (c.WarnLimit > 0) f("warn_limit", c.WarnLimit.ToString());
+            f("manager", Program.Version);
+            f("plugin_players", PluginPlayers().ToString());
+        }
+
+        // a player card, like the Discord one: what everyone may see, plus staff fields for logged-in admins (and your own card)
+        static void Card(string guid, string token, string num, string name, Action<string, string> f)
+        {
+            var online = ServerLog.OnlineList();
+            OnlinePlayer on = null;
+            int n;
+            if (num == "me") on = online.FirstOrDefault(x => x.Guid == guid);
+            else if (int.TryParse(num, out n)) on = online.FirstOrDefault(x => x.Num == n && (name == "" || x.Name == name));
+            if (on == null) { f("ok", "0"); f("error", "That player isn't on the server any more."); return; }
+            var r = ServerLog.GetRecord(on.Guid);
+            bool admin; lock (lk) { Session ses; admin = token != "" && sessions.TryGetValue(token, out ses) && ses.Expires > U.Now() && ses.Guid == guid; }
+            bool staff = admin || on.Guid == guid;
+            var L = (Program.Cfg.Discord ?? new DiscordConfig()).Card ?? new CardLayout();
+            Func<string, bool> show = vis => vis == "all" || vis == null || (vis == "staff" && staff);
+            Action<string, string> row = (k, v) => f("f", k + "|" + One(string.IsNullOrEmpty(v) ? "-" : v, 120).Replace("|", "/"));
+            f("ok", "1");
+            f("name", on.Name); f("num", on.Num.ToString()); f("you", on.Guid == guid ? "1" : "0"); f("admin", admin ? "1" : "0");
+            f("plugin", HasPlugin(on.Guid) ? "1" : "0");
+            if (show(L.Status)) row("Status", "Online now, #" + on.Num + (on.Spectator ? " (spectating)" : "") + " for " + Dur((U.Now() - on.Joined) / 1000));
+            if (r != null)
+            {
+                if (show(L.PlayTime)) row("Play time", Dur(r.TotalSeconds) + " over " + r.Joins + " join" + (r.Joins == 1 ? "" : "s"));
+                if (show(L.FirstSeen)) row("First seen", r.FirstSeen > 0 ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(r.FirstSeen).ToLocalTime().ToString("MMM d, yyyy") + " (" + Ago(r.FirstSeen) + ")" : "-");
+                if (r.Names.Count > 1 && show(L.Names)) row("Also known as", string.Join(", ", r.Names.Take(r.Names.Count - 1).Reverse().Take(5)));
+                if (show(L.Discord)) row("Discord", string.IsNullOrEmpty(r.DiscordId) ? "not linked" : (string.IsNullOrEmpty(r.DiscordName) ? "linked" : "@" + r.DiscordName));
+                if (show(L.Guid)) row("GUID", r.Guid);
+                if (show(L.Warnings)) row("Warnings", Punish.ActiveWarnings(r) + (Program.Cfg.WarnLimit > 0 ? " of " + Program.Cfg.WarnLimit : ""));
+                if (show(L.Punishments))
+                {
+                    row("Kicks / bans", r.Kicks + " / " + r.Bans);
+                    List<Sanction> recent; lock (ServerLog.Sync) recent = r.Sanctions.OrderByDescending(x => x.T).Take(4).ToList();
+                    foreach (var x in recent) f("h", new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(x.T).ToLocalTime().ToString("MM/dd") + "|" + x.Action + "|" + One(x.Reason, 60).Replace("|", "/") + "|" + One(x.By, 30).Replace("|", "/"));
+                }
+                if (admin && !string.IsNullOrWhiteSpace(r.Notes)) row("Notes", r.Notes);
+            }
+        }
+
         static void Players(Action<string, string> f)
         {
             f("ok", "1");
             int size = 40;
             foreach (var p in ServerLog.OnlineList().Take(60))
             {
-                string v = p.Num + "|" + One(p.Name, 40).Replace("|", "/");
+                string v = p.Num + "|" + One(p.Name, 40).Replace("|", "/") + "|" + (p.Spectator ? 1 : 0) + "|" + Math.Max(0, (U.Now() - p.Joined) / 60000) + "|" + (HasPlugin(p.Guid) ? 1 : 0);
                 size += v.Length + 3;
-                if (size > 1300) break;
+                if (size > 1350) break;
                 f("p", v);
             }
         }
