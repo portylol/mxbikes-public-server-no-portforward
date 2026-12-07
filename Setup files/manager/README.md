@@ -145,6 +145,28 @@ To see every mod action in Discord, add a log channel on the **Discord** tab and
 
 **Keep your bot token secret.** It is stored only in `config.json` on your PC, and the web page never shows it after it's saved. If it leaks, reset it in the Discord developer portal.
 
+## In-game plugin (coming soon)
+
+The manager is ready for the MXB in-game plugin for MX Bikes (released separately at <https://github.com/portylol/mxb-ingame-plugin>). The plugin will add:
+- an in-game menu (F8 by default);
+- full-screen kick and ban notices;
+- joining your server through playit straight from the in-game server list.
+
+Everything about the plugin is controlled from **Settings → In-game Plugin**:
+- **Install, update and remove:** install or update it with one click, or remove it. With automatic updates on, new versions install while MX Bikes is closed.
+- **Turn it on or off:** off renames the file so MX Bikes doesn't load it.
+- **Menu:** the menu key, and whether everyone on your server can open the menu.
+- **Admin password:** asked once per session before any admin action in the game. Only a hash is stored.
+- **playit routing:** the server-list address and the playit address it routes to.
+- **Notices:** kick and ban notice times, and whether controls are locked during the notice.
+
+The manager writes these settings to `Documents\PiBoSo\MX Bikes\mxbmanager\plugin.ini`, which the plugin reads.
+
+The setup wizard asks what to install:
+- **Manager and plugin:** the manager installs the plugin as soon as it's released.
+- **Manager only.**
+- **Plugin only:** for players who don't host.
+
 ## Whitelist-only mode
 
 Add players to the whitelist from the Players tab or a player's card, then turn on **Settings → Whitelist Mode**. Players who aren't on the list are told in chat and removed. The manager also sets the whitelist file in `server.ini`; restart the server after turning the mode on or off.

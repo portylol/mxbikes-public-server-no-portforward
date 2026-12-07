@@ -93,6 +93,7 @@ namespace MxbManager
         public List<string> LogDisabled = new List<string>();   // log kinds not written to disk (see Log.Kinds)
         public bool TrackRaceStats = false;     // no longer used (race stats were removed); kept so old config files load
         public DiscordConfig Discord = new DiscordConfig();
+        public PluginConfig Plugin = new PluginConfig();
     }
 
     public static class U
@@ -2407,6 +2408,10 @@ namespace MxbManager
                 case "/api/update/check": return Updates.Check(method == "POST");
                 case "/api/update/install": if (method != "POST") return new { ok = false, error = "Use POST" }; return Updates.Install();
                 case "/api/update/status": return Updates.Status();
+                case "/api/plugin/status": return Plugin.Status();
+                case "/api/plugin/check": return Plugin.CheckRelease(true);
+                case "/api/plugin/install": if (method != "POST") return new { ok = false, error = "Use POST" }; return Plugin.Install();
+                case "/api/plugin/remove": if (method != "POST") return new { ok = false, error = "Use POST" }; return Plugin.Remove();
                 case "/api/ui/show":   // used by "MXB Manager.exe" when the manager is already running
                     Program.OpenUi(Program.UiUrl ?? "http://127.0.0.1:" + c.WebPort + "/");
                     return Ok();
@@ -2417,6 +2422,9 @@ namespace MxbManager
                         var copy = U.Json().Deserialize<Config>(U.ToJson(c));
                         if (copy.Discord == null) copy.Discord = new DiscordConfig();
                         copy.Discord.BotToken = string.IsNullOrEmpty(c.Discord != null ? c.Discord.BotToken : null) ? "" : "•••• saved ••••";
+                        // nor the in-game admin password hash
+                        if (copy.Plugin == null) copy.Plugin = new PluginConfig();
+                        copy.Plugin.AdminPasswordHash = ""; copy.Plugin.AdminPasswordSalt = ""; copy.Plugin.AdminPasswordNew = "";
                         return copy;
                     }
                 case "/api/manager/elevate":
@@ -2450,6 +2458,20 @@ namespace MxbManager
             if (n.AlertKeywords == null) n.AlertKeywords = new List<string>();
             if (n.LogDisabled == null) n.LogDisabled = new List<string>();
             if (n.Discord == null) n.Discord = new DiscordConfig();
+            if (n.Plugin == null) n.Plugin = new PluginConfig();
+            {
+                var pg = n.Plugin;
+                pg.MenuKey = (pg.MenuKey ?? "").Trim().ToUpper();
+                if (!Regex.IsMatch(pg.MenuKey, @"^F([1-9]|1[0-2])$")) return new { ok = false, error = "In-game menu key: pick F1 to F12." };
+                if (pg.KickNoticeSeconds < 0 || pg.KickNoticeSeconds > 60 || pg.BanNoticeSeconds < 0 || pg.BanNoticeSeconds > 60) return new { ok = false, error = "Notice times must be 0 to 60 seconds." };
+                pg.ListAddress = (pg.ListAddress ?? "").Trim();
+                if (pg.ListAddress.Length > 0 && !Regex.IsMatch(pg.ListAddress, @"^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$")) return new { ok = false, error = "Server-list address should look like 203.0.113.5:54212 (your internet address and game port)." };
+                pg.GameDir = (pg.GameDir ?? "").Trim();
+                if (pg.GameDir.Length > 0 && !File.Exists(Path.Combine(pg.GameDir, "mxbikes.exe"))) return new { ok = false, error = "MX Bikes folder: mxbikes.exe isn't in " + pg.GameDir };
+                if (pg.AdminPasswordNew != null && pg.AdminPasswordNew.Length > 0 && pg.AdminPasswordNew.Length < 6) return new { ok = false, error = "The in-game admin password needs at least 6 characters." };
+                Plugin.SetPassword(pg, c.Plugin);
+            }
+            bool pluginToggled = c.Plugin == null || n.Plugin.Enabled != c.Plugin.Enabled || n.Plugin.GameDir != c.Plugin.GameDir;
             // the UI only ever sees a masked token; keep the stored one unless a new one was typed
             string oldToken = c.Discord != null ? (c.Discord.BotToken ?? "") : "";
             if (n.Discord.BotToken == null || n.Discord.BotToken.StartsWith("••••")) n.Discord.BotToken = oldToken;
@@ -2498,6 +2520,8 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
             Program.Cfg = n;
             Program.SaveConfig();
             Events.Add("info", "config", "Manager settings saved");
+            string pluginWarn = pluginToggled ? Plugin.ApplyEnabled() : null;
+            Plugin.WriteSettings(true);
             if (n.HideManagerConsole != c.HideManagerConsole) AppWindow.ApplyConsole();   // shows or removes the console window
             if (relayChanged || n.AutoPortMap != c.AutoPortMap) PortMap.Retry();
             try { DiscordBot.OnConfigSaved(discordBefore); } catch (Exception e) { Events.Add("error", "discord", "Discord restart failed: " + e.Message); }
@@ -2519,7 +2543,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
                 Relay.Start();
                 if (Server.Running) Events.Add("warn", "config", "Relay/port settings changed - restart the server so it uses the new game port.");
             }
-            return new { ok = true, restartServer = relayChanged && Server.Running };
+            return new { ok = true, restartServer = relayChanged && Server.Running, warning = pluginWarn };
         }
 
         static object PlayerAction(Dictionary<string, object> b)
@@ -2661,7 +2685,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
     // ------------------------------------------------------------------ main
     public static class Program
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.2";
         public static Config Cfg;
         public static string ManagerDir;
         static string cfgPath;
@@ -2771,6 +2795,11 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
             ThreadPool.RegisterWaitForSingleObject(quitSignal, (s, t) => { Events.Add("info", "manager", "Closing for an update"); CleanupOnExit(); Shutdown(); }, null, -1, true);
             Relay.Start();
             PortMap.Start();
+            new Thread(() =>
+            {
+                Thread.Sleep(20000);
+                while (!quit) { Plugin.WriteSettings(); Plugin.AutoUpdateTick(); for (int i = 0; i < 6 * 60 && !quit; i++) Thread.Sleep(60000); }
+            }) { IsBackground = true, Name = "plugin" }.Start();
             ThreadPool.QueueUserWorkItem(delegate { try { GameFiles.Tracks(true); } catch { } });
             if (Cfg.AutoStartServer && !Server.Running) Server.Start();
 
