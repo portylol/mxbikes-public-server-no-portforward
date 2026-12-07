@@ -1153,18 +1153,20 @@ const SET_PAGES = [
     ["Plugin.Enabled","bool","Plugin on","Off = MX Bikes doesn't load the plugin. Takes effect the next time the game starts."],
     ["Plugin.MenuKey","text","Menu key","F1 to F12. Opens the in-game menu."],
     ["Plugin.MenuForEveryone","bool","Everyone on your server can open the menu","Players see the public parts. Admin actions always need the admin password below."],
-    ["Plugin.AdminPasswordNew","password","In-game admin password","Asked once per session before any admin action in the game. At least 6 characters. Leave empty to keep the current one."],
+    ["Plugin.AdminPasswordNew","password","In-game admin password","Typed in the menu's Admin page to kick, warn and ban players from the game. At least 6 characters. Leave empty to keep the current one."],
+    ["Plugin.AdminReasons","lines","Quick reasons for in-game admin actions","One per line (up to 12). Shown as buttons on the in-game Admin page."],
     ["Plugin.AutoRoute","bool","Join through playit from the server list","Clicking your server in the in-game list connects through your playit address instead of your home address. Other servers aren't affected."],
     ["Plugin.ListAddress","text","Server-list address","Your internet address and game port as the server list shows it, e.g. 203.0.113.5:54212. Leave empty to detect it."],
     ["Plugin.KickBanNotices","bool","Kick and ban notices","A full-screen notice says who kicked or banned the player, why and for how long, before they're removed."],
     ["Plugin.BlockControls","bool","Lock controls during the notice",""],
     ["Plugin.KickNoticeSeconds","int","Kick notice (seconds)","0 to 60."],
-    ["Plugin.BanNoticeSeconds","int","Ban notice (seconds)","0 to 60. Shown when a banned player joins."],
+    ["Plugin.BanNoticeSeconds","int","Ban notice (seconds)","0 to 60. Shown when you ban a player, and when a banned player joins."],
     ["Plugin.AutoUpdate","bool","Update the plugin automatically","Installs new plugin versions while MX Bikes is closed."],
     ["Plugin.GameDir","text","MX Bikes folder","Your Steam MX Bikes folder. Leave empty to find it automatically."]]},
-  {g:"In-game", id:"forced", ic:"🔒", name:"Player Settings on Your Server", desc:"Force MXB In-game Plugin settings on everyone who joins your server. When they join, players with the plugin get a pop-up listing what your server forces, and those switches are locked in their settings window while they're on your server. Their own choices come back when they leave. Uses the relay (on by default), so nothing else needs opening.", fields:[
+  {g:"In-game", id:"forced", ic:"🔒", name:"Player Settings on Your Server", desc:"Force MXB In-game Plugin settings on everyone who joins your server. When they join, players with the plugin get a pop-up listing what your server forces, and those switches are locked in their in-game menu while they're on your server. Their own choices come back when they leave. Uses the relay (on by default), so nothing else needs opening.", fields:[
     ["Plugin.ForceNotices","force","Kick and ban notices","Force on so players always see who kicked or banned them, why and for how long."],
     ["Plugin.ForcePlayitFromList","force","Join through playit from the server list",""],
+    ["Plugin.ForceJoinHint","force","\"Press F8 for the MXB menu\" hint","The short hint shown when a player joins."],
     ["Plugin.ForceMessage","text","Pop-up message","Optional. Shown in the pop-up under the list, e.g. \"Notices are required here.\""]]},
   {g:"Data", id:"stats", ic:"🔔", name:"Alerts", desc:"", fields:[
     ["AlertKeywords","list","Alert keywords","Comma separated. An alert is raised when any console line contains one."]]},

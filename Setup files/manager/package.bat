@@ -7,7 +7,7 @@ rem     Setup files\manager\...   <- what gets installed
 rem Personal data (config.json, players.json, stats.json, logs, backups) is never included.
 cd /d "%~dp0"
 call "%~dp0build.bat" || exit /b 1
-set VER=1.2.4
+set VER=1.2.5
 set OUT=dist
 set ROOT=%OUT%\MXB-Server-Manager-%VER%
 set FILES=%ROOT%\Setup files

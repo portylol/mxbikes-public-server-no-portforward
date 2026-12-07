@@ -92,11 +92,11 @@ Commands include `/status`, `/players`, `/player`, `/link`, `/reportplayer`, `/w
 
 ### Forcing player settings (MXB In-game Plugin)
 
-**Settings → Player Settings on Your Server**: force plugin settings (for example kick and ban notices) on everyone who joins. When a player with the plugin joins, it asks your server for its rules through the relay. Your manager answers, and the player gets a pop-up listing what you force, plus your message if you set one. Those switches are locked in their settings window while they're on your server. The manager's Events show who joined with the plugin. This needs the relay (on by default); players without the plugin aren't affected.
+**Settings → Player Settings on Your Server**: force plugin settings (for example kick and ban notices) on everyone who joins. When a player with the plugin joins, it asks your server for its rules through the relay. Your manager answers, and the player gets a pop-up listing what you force, plus your message if you set one. Those switches are locked in their in-game MXB menu while they're on your server. The manager's Events show who joined with the plugin. This needs the relay (on by default); players without the plugin aren't affected.
 
 ### Linking Discord accounts
 
-1. In your Discord the player types `/link code:` with the link code from the plugin's settings window (`MXB-XXXX-…`), or `/link player:` with their in-game name, race number or GUID.
+1. In your Discord the player types `/link code:` with the link code from the plugin's MXB menu, Discord page (`MXB-XXXX-…`), or `/link player:` with their in-game name, race number or GUID.
 2. They join the server (or leave and join again) within 5 minutes. Only the owner of a GUID can connect with it, so that proves it's them. A few seconds after they connect, chat says they're linked, the bot DMs them, and they get the **Linked role** if you set one.
 3. **Only admins can remove a link**: `/unlink player:<name>` in Discord, **Remove that link** in a ticket, or the button on the player card. Players can't unlink themselves, so a link can't be dropped to dodge a ban.
 
@@ -153,25 +153,25 @@ To see every mod action in Discord, add a log channel on the **Discord** tab and
 
 **Keep your bot token secret.** It is stored only in `config.json` on your PC, and the web page never shows it after it's saved. If it leaks, reset it in the Discord developer portal.
 
-## In-game plugin (coming soon)
+## In-game plugin
 
-The manager is ready for the MXB in-game plugin for MX Bikes (released separately at <https://github.com/portylol/mxb-ingame-plugin>). The plugin will add:
-- an in-game menu (F8 by default);
-- full-screen kick and ban notices;
-- joining your server through playit straight from the in-game server list.
+The MXB In-game Plugin for MX Bikes (<https://github.com/portylol/mxb-ingame-plugin>) works with your manager through the relay. Nothing else needs opening. Players with the plugin get:
+- **the MXB menu** (F8 by default, on a track): their settings, their Discord link code, what your server forces, and, for your admins, **in-game admin tools**. Admins type your in-game admin password, then warn, kick or ban players with preset or typed reasons. The password never travels: the plugin sends a one-time proof of it. Wrong passwords are logged, and 5 wrong tries lock that address out for 10 minutes.
+- **full-screen kick and ban notices** (who, why, until when) before they're removed, also when a banned player rejoins. Warnings show as a banner. Your kick and ban delay waits for the notice.
+- **joining your server through playit** straight from the in-game server list: your manager tells the plugin your playit address.
 
 Everything about the plugin is controlled from **Settings → In-game Plugin**:
 - **Install, update and remove:** install or update it with one click, or remove it. With automatic updates on, new versions install while MX Bikes is closed.
 - **Turn it on or off:** off renames the file so MX Bikes doesn't load it.
 - **Menu:** the menu key, and whether everyone on your server can open the menu.
-- **Admin password:** asked once per session before any admin action in the game. Only a hash is stored.
+- **Admin password:** typed in the menu's Admin page before admin actions in the game. Only a hash is stored. **Quick reasons** are the reason buttons on that page.
 - **playit routing:** the server-list address and the playit address it routes to.
 - **Notices:** kick and ban notice times, and whether controls are locked during the notice.
 
 The manager writes these settings to `Documents\PiBoSo\MX Bikes\mxbmanager\plugin.ini`, which the plugin reads.
 
 The setup wizard asks what to install:
-- **Manager and plugin:** the manager installs the plugin as soon as it's released.
+- **Manager and plugin:** the manager installs the plugin.
 - **Manager only.**
 - **Plugin only:** for players who don't host.
 

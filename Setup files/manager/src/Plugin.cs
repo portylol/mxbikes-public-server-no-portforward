@@ -37,7 +37,9 @@ namespace MxbManager
         // forced on players who join your server (Settings → Player Settings on Your Server): "" = their choice, "on", "off"
         public string ForceNotices = "";
         public string ForcePlayitFromList = "";
+        public string ForceJoinHint = "";
         public string ForceMessage = "";            // shown in the players' pop-up under the list
+        public List<string> AdminReasons = new List<string> { "Wrong-way riding", "Crashing into others on purpose", "Offensive name or chat", "Cutting the track", "Blocking the track" };
     }
 
     public static class Plugin

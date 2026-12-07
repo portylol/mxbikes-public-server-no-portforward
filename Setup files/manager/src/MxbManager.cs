@@ -843,7 +843,11 @@ namespace MxbManager
             {
                 Thread.Sleep(500);
                 if (!still()) return;
-                if (next > 0 && U.Now() >= next) { Say(msg, "ban"); next = every > 0 ? U.Now() + Math.Max(3, every) * 1000L : 0; }
+                if (next > 0 && U.Now() >= next)
+                {
+                    if (next == start + wait * 1000L)
+                        PluginTalk.NoticeFor(p.Guid, "banned", r.BanBy, r.BanReason, ExpiresText(r.BanType, r.BanUntil), (int)Math.Max(1, (end - U.Now()) / 1000));
+                    Say(msg, "ban"); next = every > 0 ? U.Now() + Math.Max(3, every) * 1000L : 0; }
             }
             var on = ServerLog.OnlineList().FirstOrDefault(x => x.Guid == p.Guid);
             if (on == null) return;
@@ -987,6 +991,7 @@ namespace MxbManager
             var rec = ServerLog.GetRecord(guid);
             int count = ActiveWarnings(rec);
             bool online = ServerLog.OnlineList().Any(p => p.Guid == guid);
+            if (online) PluginTalk.NoticeFor(guid, "warn", by, reason, c.WarnLimit > 0 ? "Warning " + count + " of " + c.WarnLimit : "", 0);
             if (c.WarnAnnounce && online) Say(Fill(c.WarnMessage, name, reason, count, by), "warn");
             if (c.WarnLimit > 0 && count >= c.WarnLimit)
             {
@@ -1015,11 +1020,14 @@ namespace MxbManager
         }
 
         // Gives the player time to read the chat notice before they're removed.
-        static void NoticeDelay()
+        // With the in-game plugin the player also gets a full-screen notice: wait for whichever is longer.
+        static void NoticeDelay(bool chat = true, int pluginSecs = 0)
         {
-            int s = Program.Cfg.PunishDelaySec;
-            if (s > 0) Thread.Sleep(Math.Min(s, 30) * 1000);
+            int s = chat ? Math.Min(Program.Cfg.PunishDelaySec, 30) : 0;
+            s = Math.Max(s, Math.Min(pluginSecs, 60));
+            if (s > 0) Thread.Sleep(s * 1000);
         }
+        static PluginConfig PC { get { return Program.Cfg.Plugin ?? new PluginConfig(); } }
 
         public static string Kick(string guid, string name, string reason, bool announce, string source, string by)
         {
@@ -1027,11 +1035,9 @@ namespace MxbManager
             var p = ServerLog.OnlineList().FirstOrDefault(x => x.Guid == guid || (guid == null && x.Name == name));
             if (p == null) return "That player isn't online.";
             ServerLog.RecordSanction(p.Guid, p.Name, "kick", reason, source, 0, by);
-            if (announce)
-            {
-                Say(Chat(c.KickAnnounce, p.Name, by, reason, null, 0, 0), "kick");
-                NoticeDelay();
-            }
+            int shown = PluginTalk.NoticeFor(p.Guid, "kick", by, reason, "", PC.KickNoticeSeconds);
+            if (announce) Say(Chat(c.KickAnnounce, p.Name, by, reason, null, 0, 0), "kick");
+            if (announce || shown > 0) NoticeDelay(announce, shown);
             return Server.SendCommand(c.KickCmd.Replace("{name}", p.Name).Replace("{num}", p.Num.ToString()).Replace("{guid}", p.Guid ?? ""), source);
         }
 
@@ -1047,10 +1053,13 @@ namespace MxbManager
             string banType = kind.Substring(4);
             // 1) tell them in chat (type, admin, reason, expiry) and give them a few seconds to read it -
             //    the game's own disconnect screen only ever says "Banned / By admin"
-            if (p != null && (announce || c.AlwaysAnnounceBans))
+            if (p != null)
             {
-                Say(Chat(c.BanAnnounce, p.Name, by, reason, banType, seconds, sanc != null ? sanc.Until : 0), "ban");
-                NoticeDelay();
+                bool say = announce || c.AlwaysAnnounceBans;
+                int shown = PluginTalk.NoticeFor(p.Guid, "ban", by, (banType == "temp" ? "Banned for " + FormatSeconds(seconds) : banType == "perm" ? "Banned permanently" : "Banned until the server restarts") + " - " + (string.IsNullOrEmpty(reason) ? "no reason given" : reason),
+                    ExpiresText(banType, sanc != null ? sanc.Until : 0), PC.BanNoticeSeconds);
+                if (say) Say(Chat(c.BanAnnounce, p.Name, by, reason, banType, seconds, sanc != null ? sanc.Until : 0), "ban");
+                if (say || shown > 0) NoticeDelay(say, shown);
             }
             // 2) blacklist (so it survives restarts) - unless the manager shows banned players why when they rejoin.
             //    Players with a linked Discord account are always refused at the door: they are told on Discord instead.
@@ -2480,6 +2489,8 @@ namespace MxbManager
                 if (pg.ListAddress.Length > 0 && !Regex.IsMatch(pg.ListAddress, @"^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$")) return new { ok = false, error = "Server-list address should look like 203.0.113.5:54212 (your internet address and game port)." };
                 pg.GameDir = (pg.GameDir ?? "").Trim();
                 if (pg.GameDir.Length > 0 && !File.Exists(Path.Combine(pg.GameDir, "mxbikes.exe"))) return new { ok = false, error = "MX Bikes folder: mxbikes.exe isn't in " + pg.GameDir };
+                pg.AdminReasons = (pg.AdminReasons ?? new List<string>()).Select(x => (x ?? "").Trim()).Where(x => x.Length > 0).Take(12).ToList();
+                if (pg.AdminReasons.Any(x => x.Length > 60)) return new { ok = false, error = "Quick reasons for in-game admin actions: keep each one under 60 characters." };
                 if (pg.AdminPasswordNew != null && pg.AdminPasswordNew.Length > 0 && pg.AdminPasswordNew.Length < 6) return new { ok = false, error = "The in-game admin password needs at least 6 characters." };
                 Plugin.SetPassword(pg, c.Plugin);
             }
@@ -2697,7 +2708,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
     // ------------------------------------------------------------------ main
     public static class Program
     {
-        public const string Version = "1.2.4";
+        public const string Version = "1.2.5";
         public static Config Cfg;
         public static string ManagerDir;
         static string cfgPath;
