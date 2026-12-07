@@ -1266,8 +1266,13 @@ async function checkUpdate(manual){
   $("#updPill").style.display = r.newer ? "" : "none";
   if(r.newer){
     $("#updTitle").textContent = `Version ${r.latest} is available`;
-    $("#updSub").textContent = `You have ${r.current}. Download it from GitHub and run its Install.bat. Your settings, players, bans and stats are kept.`;
-    btn.textContent = "Download update"; btn.onclick = () => window.open(r.url, "_blank");
+    if(r.canInstall){
+      $("#updSub").textContent = `You have ${r.current}. Click Update now: it downloads and installs by itself and the manager restarts. Your settings, players, bans and stats are kept, and the game server keeps running.`;
+      btn.textContent = "Update now"; btn.onclick = () => installUpdate(r.latest);
+    } else {
+      $("#updSub").textContent = `You have ${r.current}. Download it from GitHub and run its Install.bat. Your settings, players, bans and stats are kept.`;
+      btn.textContent = "Download update"; btn.onclick = () => window.open(r.url, "_blank");
+    }
     $("#updNotes").innerHTML = r.notes ? `<div class="note small" style="white-space:pre-wrap;margin-top:10px"><b>What's new in ${esc(r.name||r.latest)}</b>\n${esc(r.notes)}</div>` : "";
     if(manual) toast("Update available: " + r.latest);
   } else {
@@ -1276,6 +1281,22 @@ async function checkUpdate(manual){
     btn.textContent = "Check again"; btn.onclick = () => checkUpdate(true); $("#updNotes").innerHTML = "";
     if(manual) toast(r.none ? "No releases on GitHub yet" : `You're up to date (${r.current})`);
   }
+}
+async function installUpdate(ver){
+  const btn = $("#updCheck"); btn.disabled = true; btn.textContent = "Updating…";
+  let r; try{ r = await api("/api/update/install", {}); }catch(e){ r = {ok:false, error:e.message}; }
+  if(!r.ok){ btn.disabled = false; btn.textContent = "Update now"; $("#updSub").textContent = r.error; toast(r.error, true); return; }
+  toast(`Updating to ${ver}…`);
+  const tick = async () => {
+    let s; try{ s = await api("/api/update/status"); }catch{ $("#updSub").textContent = "Restarting… this page reconnects by itself."; waitForRestart(); return; }
+    $("#updSub").textContent = s.detail + (s.state === "downloading" && s.percent ? ` ${s.percent}%` : "");
+    if(s.state === "failed"){ btn.disabled = false; btn.textContent = "Try again"; btn.onclick = () => installUpdate(ver); toast(s.detail, true); return; }
+    setTimeout(tick, 700);
+  };
+  tick();
+}
+function waitForRestart(){
+  const t = setInterval(async () => { try{ const r = await fetch("/api/about", {cache:"no-store"}); if(r.ok){ clearInterval(t); location.reload(); } }catch{} }, 1500);
 }
 $("#updCheck").onclick = () => checkUpdate(true);
 $("#fUpd").onclick = () => { showTab("settings"); if(curTab==="settings"){ showSetPage("about"); checkUpdate(true); } };

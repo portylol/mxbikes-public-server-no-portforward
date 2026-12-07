@@ -33,6 +33,89 @@ namespace MxbManager
     public static class Updates
     {
         static object last; static long lastAt;
+        static string zipUrl, zipVer;
+        static volatile string state = "idle", detail = "";
+        static volatile int percent;
+
+        public static object Status() { return new { state, detail, percent }; }
+
+        /// <summary>One-click upgrade: downloads the latest release zip, stages it, then quits so a small hidden
+        /// script can copy the new files over this folder and start the manager again. No setup wizard.
+        /// Personal files (config, players, members, stats, logs, backups) are never touched.</summary>
+        public static object Install()
+        {
+            if (state == "downloading" || state == "installing") return new { ok = true, already = true };
+            Check(true);
+            if (zipUrl == null) return new { ok = false, error = "There's no newer version with a download to install." };
+            if (Compare(zipVer, Program.Version) <= 0) return new { ok = false, error = "You already have the latest version." };
+            string url = zipUrl, ver = zipVer;
+            state = "downloading"; detail = "Downloading version " + ver + " …"; percent = 0;
+            new Thread(() =>
+            {
+                try { Run(url, ver); }
+                catch (Exception e)
+                {
+                    state = "failed"; detail = "Update failed: " + e.Message;
+                    Events.Add("error", "manager", "Update to " + ver + " failed: " + e.Message);
+                }
+            }) { IsBackground = true }.Start();
+            return new { ok = true, version = ver };
+        }
+
+        static readonly string[] Keep = { "config.json", "config.json.bak", "players.json", "members.json", "stats.json" };
+
+        static void Run(string url, string ver)
+        {
+            string here = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            string work = Path.Combine(Path.GetTempPath(), "MxbManagerUpdate");
+            try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { }
+            Directory.CreateDirectory(work);
+            string zip = Path.Combine(work, "update.zip"), unz = Path.Combine(work, "files");
+
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "MXB-Server-Manager/" + Program.Version; req.Timeout = 30000;
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var src = resp.GetResponseStream())
+            using (var dst = File.Create(zip))
+            {
+                long total = resp.ContentLength, got = 0; var buf = new byte[65536]; int n;
+                while ((n = src.Read(buf, 0, buf.Length)) > 0)
+                {
+                    dst.Write(buf, 0, n); got += n;
+                    if (total > 0) percent = (int)(got * 100 / total);
+                }
+            }
+
+            state = "installing"; detail = "Unpacking version " + ver + " …"; percent = 100;
+            System.IO.Compression.ZipFile.ExtractToDirectory(zip, unz);
+            // the release zip holds "<name>\Setup files\manager\..." - find the folder with the new manager in it
+            string staged = Directory.GetFiles(unz, "MxbManager.exe", SearchOption.AllDirectories)
+                .Select(Path.GetDirectoryName).OrderBy(x => x.Length).FirstOrDefault();
+            if (staged == null || !Directory.Exists(Path.Combine(staged, "www"))) throw new Exception("the download doesn't look like an MXB Server Manager release");
+            foreach (var k in Keep) { string f = Path.Combine(staged, k); if (File.Exists(f)) File.Delete(f); }
+
+            string launcher = Path.Combine(here, "MXB Manager.exe");
+            string start = File.Exists(Path.Combine(staged, "MXB Manager.exe")) ? launcher : Path.Combine(here, "MxbManager.exe");
+            int pid = Process.GetCurrentProcess().Id;
+            string log = Path.Combine(work, "update.log");
+            string bat = Path.Combine(work, "update.bat");
+            var sb = new StringBuilder();
+            sb.AppendLine("@echo off");
+            sb.AppendLine("rem MXB Server Manager silent update to " + ver);
+            sb.AppendLine(":wait");
+            sb.AppendLine("tasklist /FI \"PID eq " + pid + "\" 2>nul | find \"" + pid + "\" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)");
+            sb.AppendLine("robocopy \"" + staged + "\" \"" + here + "\" /E /R:10 /W:1 /XF " + string.Join(" ", Keep) + " /XD logs backups > \"" + log + "\"");
+            sb.AppendLine("start \"\" \"" + start + "\"");
+            File.WriteAllText(bat, sb.ToString(), Encoding.Default);
+
+            Events.Add("info", "manager", "Updating to " + ver + ": the manager restarts by itself in a few seconds");
+            detail = "Restarting into version " + ver + " …";
+            var psi = new ProcessStartInfo("cmd.exe", "/c \"\"" + bat + "\"\"") { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = work };
+            Process.Start(psi);
+            Thread.Sleep(1500); // lets the panel show "restarting"
+            Program.CleanupOnExit(); Program.Shutdown();
+        }
 
         /// <summary>Asks GitHub for the latest release and compares it with this version.</summary>
         public static object Check(bool force)
@@ -50,7 +133,15 @@ namespace MxbManager
                 string tag = Convert.ToString(d["tag_name"]), url = Convert.ToString(d["html_url"]);
                 string notes = d.ContainsKey("body") && d["body"] != null ? Convert.ToString(d["body"]) : "";
                 bool newer = Compare(tag, Program.Version) > 0;
-                r = new { ok = true, current = Program.Version, latest = tag.TrimStart('v', 'V'), newer, url, notes = notes.Length > 1500 ? notes.Substring(0, 1500) + "…" : notes, name = d.ContainsKey("name") ? Convert.ToString(d["name"]) : tag };
+                zipUrl = null; zipVer = tag.TrimStart('v', 'V');
+                if (d.ContainsKey("assets") && d["assets"] is System.Collections.ArrayList)
+                    foreach (var a in (System.Collections.ArrayList)d["assets"])
+                    {
+                        var ad = a as Dictionary<string, object>; if (ad == null) continue;
+                        string an = Convert.ToString(ad["name"]), au = Convert.ToString(ad["browser_download_url"]);
+                        if (an.StartsWith("MXB-Server-Manager", StringComparison.OrdinalIgnoreCase) && an.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) zipUrl = au;
+                    }
+                r = new { ok = true, current = Program.Version, latest = tag.TrimStart('v', 'V'), newer, url, canInstall = newer && zipUrl != null, notes = notes.Length > 1500 ? notes.Substring(0, 1500) + "…" : notes, name = d.ContainsKey("name") ? Convert.ToString(d["name"]) : tag };
                 Events.Add("info", "manager", newer ? "Update available: " + tag + " (you have " + Program.Version + ")" : "Update check: you have the latest version (" + Program.Version + ")");
             }
             catch (Exception e)

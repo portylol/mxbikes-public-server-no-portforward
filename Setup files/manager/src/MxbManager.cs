@@ -2405,6 +2405,8 @@ namespace MxbManager
                 case "/api/logs": return new { dir = Log.Dir, files = Log.Files() };
                 case "/api/about": return AppInfo.About();
                 case "/api/update/check": return Updates.Check(method == "POST");
+                case "/api/update/install": if (method != "POST") return new { ok = false, error = "Use POST" }; return Updates.Install();
+                case "/api/update/status": return Updates.Status();
                 case "/api/ui/show":   // used by "MXB Manager.exe" when the manager is already running
                     Program.OpenUi(Program.UiUrl ?? "http://127.0.0.1:" + c.WebPort + "/");
                     return Ok();
@@ -2659,7 +2661,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
     // ------------------------------------------------------------------ main
     public static class Program
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
         public static Config Cfg;
         public static string ManagerDir;
         static string cfgPath;

@@ -22,7 +22,7 @@ A free control panel for an **MX Bikes dedicated server** on Windows. It runs ne
 - **Network**: an optional relay port with per-connection traffic, IP blocking, and playit.gg tunnel status.
 - **Logging you control**: turn each log type on or off and clear stored data per type from Settings.
 - **Its own app window** with Discord-style settings. The manager console and the game server window can both run in the background (tray icon).
-- **Update check**: Settings → Updates & About (or the footer) checks GitHub for a newer version.
+- **One-click updates**: Settings → Updates & About (or the footer) checks GitHub for a newer version. **Update now** downloads and installs it silently and restarts the manager. No setup wizard, and your settings, players, bans and stats are kept.
 
 Everything is configured from the control panel. Nothing is tied to one person or one PC.
 
@@ -50,7 +50,7 @@ Everything is configured from the control panel. Nothing is tied to one person o
 
 **Settings → Windows & Background** lets you hide the manager's console window and the MX Bikes server window. Everything keeps working: use the Console tab to see the server's output and type commands. If the manager quits, the server window comes back so you can still close it.
 
-To update, download the new zip and run `Install.bat` again. Your settings, players, bans and stats are kept.
+To update, click **Update now** in Settings → Updates & About (from 1.2.1 on). On older versions, download the new zip and run `Install.bat` again. Your settings, players, bans and stats are kept either way.
 
 > To use the firewall features (blocking IPs at the Windows firewall), run the manager as administrator. Everything else works without it.
 
