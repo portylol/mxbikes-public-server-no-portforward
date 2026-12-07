@@ -156,6 +156,8 @@ namespace MxbManager
                     case "info": Info(f); break;
                     case "card": Card(guid, g("token"), g("num"), g("name"), f); break;
                     case "act": { var ses = Auth(g("token"), guid, f); if (ses != null) Act(ses, g("action"), g("num"), g("name"), One(g("reason"), 120), f); break; }
+                    case "say": { var ses = Auth(g("token"), guid, f); if (ses != null) Say(ses, One(g("text"), 200), f); break; }
+                    case "report": Report(guid, g("num"), g("name"), One(g("reason"), 120), f); break;
                     default: f("ok", "0"); f("error", "unknown request"); break;
                 }
             }
@@ -315,35 +317,36 @@ namespace MxbManager
         {
             var online = ServerLog.OnlineList();
             OnlinePlayer on = null;
-            int n;
             if (num == "me") on = online.FirstOrDefault(x => x.Guid == guid);
-            else if (int.TryParse(num, out n)) on = online.FirstOrDefault(x => x.Num == n && (name == "" || x.Name == name));
+            else on = FindListed(num, name);
             if (on == null) { f("ok", "0"); f("error", "That player isn't on the server any more."); return; }
-            var r = ServerLog.GetRecord(on.Guid);
+            PlayerRecord r = null;
+            try { r = ServerLog.GetRecord(on.Guid); } catch (Exception e) { Log.Debug("plugin", "card: no record: " + e.Message); }
             bool admin; lock (lk) { Session ses; admin = token != "" && sessions.TryGetValue(token, out ses) && ses.Expires > U.Now() && ses.Guid == guid; }
             bool staff = admin || on.Guid == guid;
             var L = (Program.Cfg.Discord ?? new DiscordConfig()).Card ?? new CardLayout();
             Func<string, bool> show = vis => vis == "all" || vis == null || (vis == "staff" && staff);
             Action<string, string> row = (k, v) => f("f", k + "|" + One(string.IsNullOrEmpty(v) ? "-" : v, 120).Replace("|", "/"));
+            Action<Action> safe = a => { try { a(); } catch (Exception e) { Log.Debug("plugin", "card field skipped: " + e.Message); } };
             f("ok", "1");
             f("name", on.Name); f("num", on.Num.ToString()); f("you", on.Guid == guid ? "1" : "0"); f("admin", admin ? "1" : "0");
             f("plugin", HasPlugin(on.Guid) ? "1" : "0");
             if (show(L.Status)) row("Status", "Online now, #" + on.Num + (on.Spectator ? " (spectating)" : "") + " for " + Dur((U.Now() - on.Joined) / 1000));
             if (r != null)
             {
-                if (show(L.PlayTime)) row("Play time", Dur(r.TotalSeconds) + " over " + r.Joins + " join" + (r.Joins == 1 ? "" : "s"));
-                if (show(L.FirstSeen)) row("First seen", r.FirstSeen > 0 ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(r.FirstSeen).ToLocalTime().ToString("MMM d, yyyy") + " (" + Ago(r.FirstSeen) + ")" : "-");
-                if (r.Names.Count > 1 && show(L.Names)) row("Also known as", string.Join(", ", r.Names.Take(r.Names.Count - 1).Reverse().Take(5)));
-                if (show(L.Discord)) row("Discord", string.IsNullOrEmpty(r.DiscordId) ? "not linked" : (string.IsNullOrEmpty(r.DiscordName) ? "linked" : "@" + r.DiscordName));
-                if (show(L.Guid)) row("GUID", r.Guid);
-                if (show(L.Warnings)) row("Warnings", Punish.ActiveWarnings(r) + (Program.Cfg.WarnLimit > 0 ? " of " + Program.Cfg.WarnLimit : ""));
-                if (show(L.Punishments))
+                if (show(L.PlayTime)) safe(() => row("Play time", Dur(r.TotalSeconds) + " over " + r.Joins + " join" + (r.Joins == 1 ? "" : "s")));
+                if (show(L.FirstSeen)) safe(() => row("First seen", r.FirstSeen > 0 ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(r.FirstSeen).ToLocalTime().ToString("MMM d, yyyy") + " (" + Ago(r.FirstSeen) + ")" : "-"));
+                if (show(L.Names)) safe(() => { var names = r.Names ?? new List<string>(); if (names.Count > 1) row("Also known as", string.Join(", ", names.Take(names.Count - 1).Reverse().Take(5))); });
+                if (show(L.Discord)) safe(() => row("Discord", string.IsNullOrEmpty(r.DiscordId) ? "not linked" : (string.IsNullOrEmpty(r.DiscordName) ? "linked" : "@" + r.DiscordName)));
+                if (show(L.Guid)) safe(() => row("GUID", r.Guid));
+                if (show(L.Warnings)) safe(() => row("Warnings", Punish.ActiveWarnings(r) + (Program.Cfg.WarnLimit > 0 ? " of " + Program.Cfg.WarnLimit : "")));
+                if (show(L.Punishments)) safe(() =>
                 {
                     row("Kicks / bans", r.Kicks + " / " + r.Bans);
-                    List<Sanction> recent; lock (ServerLog.Sync) recent = r.Sanctions.OrderByDescending(x => x.T).Take(4).ToList();
+                    List<Sanction> recent; lock (ServerLog.Sync) recent = (r.Sanctions ?? new List<Sanction>()).OrderByDescending(x => x.T).Take(4).ToList();
                     foreach (var x in recent) f("h", new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(x.T).ToLocalTime().ToString("MM/dd") + "|" + x.Action + "|" + One(x.Reason, 60).Replace("|", "/") + "|" + One(x.By, 30).Replace("|", "/"));
-                }
-                if (admin && !string.IsNullOrWhiteSpace(r.Notes)) row("Notes", r.Notes);
+                });
+                if (admin) safe(() => { if (!string.IsNullOrWhiteSpace(r.Notes)) row("Notes", r.Notes); });
             }
         }
 
@@ -360,10 +363,43 @@ namespace MxbManager
             }
         }
 
+        static string ListName(string n) { return One(n, 40).Replace("|", "/"); }
+
+        // the player the plugin means: its race number, and the name as the plugin's list showed it
+        static OnlinePlayer FindListed(string num, string name)
+        {
+            int n; if (!int.TryParse(num, out n)) return null;
+            var online = ServerLog.OnlineList();
+            name = (name ?? "").Trim();
+            return online.FirstOrDefault(x => x.Num == n && (name == "" || ListName(x.Name) == name || x.Name == name))
+                ?? online.FirstOrDefault(x => x.Num == n && ListName(x.Name).Equals(name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        static readonly Dictionary<string, long> reported = new Dictionary<string, long>();
+        static void Report(string guid, string num, string name, string reason, Action<string, string> f)
+        {
+            lock (reported) { long t; if (reported.TryGetValue(guid, out t) && U.Now() - t < 60000) { f("ok", "0"); f("error", "You can report again in a minute."); return; } reported[guid] = U.Now(); }
+            var p = FindListed(num, name);
+            if (p == null) { f("ok", "0"); f("error", "That player isn't on the server any more."); return; }
+            var me = ServerLog.OnlineList().FirstOrDefault(x => x.Guid == guid);
+            string who = me != null ? me.Name : guid;
+            Events.Add("warn", "alerts", "In-game report from " + who + ": #" + p.Num + " " + p.Name + " (GUID " + p.Guid + ") - " + (string.IsNullOrWhiteSpace(reason) ? "no reason given" : reason));
+            f("ok", "1"); f("msg", "Reported " + p.Name + " to the server's admins.");
+        }
+
+        static void Say(Session s, string text, Action<string, string> f)
+        {
+            if (string.IsNullOrWhiteSpace(text)) { f("ok", "0"); f("error", "Type a message first."); return; }
+            if (text.StartsWith("/") || text.StartsWith("!")) { f("ok", "0"); f("error", "Server commands can't be sent from the game."); return; }
+            string r = Server.SendCommand(text, "plugin");
+            Events.Add("info", "plugin", s.Name + " in game: server message \"" + text + "\"" + (r == "ok" ? "" : " - failed: " + r));
+            if (r != "ok") { f("ok", "0"); f("error", r); return; }
+            f("ok", "1"); f("msg", "Sent to the server chat.");
+        }
+
         static void Act(Session s, string action, string num, string name, string reason, Action<string, string> f)
         {
-            int n; int.TryParse(num, out n);
-            var p = ServerLog.OnlineList().FirstOrDefault(x => x.Num == n && x.Name == name);
+            var p = FindListed(num, name);
             if (p == null) { f("ok", "0"); f("error", name + " isn't on the server any more."); return; }
             if (string.IsNullOrWhiteSpace(reason)) reason = "No reason given";
             string by = s.Name + " (in game)";

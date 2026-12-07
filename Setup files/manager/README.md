@@ -157,7 +157,9 @@ To see every mod action in Discord, add a log channel on the **Discord** tab and
 
 The MXB In-game Plugin for MX Bikes (<https://github.com/portylol/mxb-ingame-plugin>) works with your manager through the relay. Nothing else needs opening. Players with the plugin get:
 - **the MXB menu** (F8 by default, on a track): a home dashboard, **who's online with player cards** (the same fields as your Discord player card, using its visibility settings), **your server's info** (players, session, track, uptime, race length, weather, address and Discord), their settings, their Discord link code, and, for your admins, **in-game admin tools**.
-- **a server widget** on track: server, track, players and session (players can move or hide it). Admins type your in-game admin password, then warn, kick or ban players with preset or typed reasons. The password never travels: the plugin sends a one-time proof of it. Wrong passwords are logged, and 5 wrong tries lock that address out for 10 minutes.
+- **on-track widgets** they can move, resize or hide: your server (track, players, session), speed and gear, a lap timer, standings, their inputs and a track map.
+- **reports:** players can report a rider from their card. Reports show in Events (Alerts).
+- **in-game admin tools:** admins type your in-game admin password, then warn, kick or ban players with preset or typed reasons, or send a message to everyone in the server chat. The password never travels: the plugin sends a one-time proof of it. Wrong passwords are logged, and 5 wrong tries lock that address out for 10 minutes.
 - **full-screen kick and ban notices** (who, why, until when) before they're removed, also when a banned player rejoins. Warnings show as a banner. Your kick and ban delay waits for the notice.
 - **joining your server through playit** straight from the in-game server list: your manager tells the plugin your playit address.
 
