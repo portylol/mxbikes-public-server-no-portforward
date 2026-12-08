@@ -20,7 +20,7 @@ if errorlevel 1 (echo BUILD FAILED: MxbManager.exe & exit /b 1)
 if errorlevel 1 (echo BUILD FAILED: MXB Manager.exe & exit /b 1)
 if exist setup\Setup.cs (
  "%CSC%" /nologo /optimize+ /platform:anycpu /target:winexe /out:setup\Setup.exe %ICON% /win32manifest:setup\Setup.manifest ^
-  /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll setup\Setup.cs
+  /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll setup\Setup.cs
  if errorlevel 1 (echo BUILD FAILED: Setup.exe & exit /b 1)
 )
 echo Built MxbManager.exe, MXB Manager.exe and setup\Setup.exe

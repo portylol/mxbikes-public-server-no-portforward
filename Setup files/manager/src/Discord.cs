@@ -556,8 +556,8 @@ namespace MxbManager
                 Cmd("restart", "Restart the event or the whole server", new Dictionary<string, object> { { "name", "what" }, { "description", "What to restart" }, { "type", S }, { "required", true },
                     { "choices", new object[] { new Dictionary<string, object> { { "name", "event (keeps players connected)" }, { "value", "event" } }, new Dictionary<string, object> { { "name", "server (everyone is disconnected)" }, { "value", "server" } } } } }),
                 Cmd("console", "Run a server console command", Opt("command", "e.g. !restart", S, true)),
-                Cmd("link", "Link your Discord account to your MX Bikes rider (then join the server to confirm)", Opt("code", "Your link code from the MXB In-game Plugin (MXB-...)", S, false), Opt("player", "Or your in-game name, race number or GUID", S, false, true)),
-                Cmd("unlink", "Admins: remove a player's Discord link", Opt("player", "The player's in-game name, race number or GUID", S, true, true)),
+                Cmd("link", "Link your Discord account to your MX Bikes rider (then join the server to confirm)", Opt("player", "Your in-game name, race number or GUID", S, true, true)),
+                Cmd("unlink", "Unlink your Discord account from your rider", Opt("player", "Staff: unlink this player instead", S, false, true)),
                 Cmd("reportplayer", "Report a player to staff", Opt("player", "Their in-game name, race number or GUID", S, true, true), Opt("reason", "What did they do?", S, true), Opt("clip", "Medal, YouTube or other clip link (optional)", S, false)),
                 MemberCmdDef(),
             };
@@ -575,11 +575,11 @@ namespace MxbManager
             { "status", Level.Public }, { "players", Level.Public }, { "player", Level.Public },
             { "warn", Level.Mod }, { "unwarn", Level.Mod }, { "kick", Level.Mod }, { "tempban", Level.Mod }, { "punishments", Level.Mod }, { "say", Level.Mod },
             { "ban", Level.Admin }, { "unban", Level.Admin }, { "restart", Level.Admin }, { "console", Level.Admin },
-            { "link", Level.Public }, { "unlink", Level.Admin }, { "reportplayer", Level.Public },
+            { "link", Level.Public }, { "unlink", Level.Public }, { "reportplayer", Level.Public },
         };
         static readonly string[][] about = {
             new[] { "status", "Server status: players, track, session" }, new[] { "players", "Who is online right now" }, new[] { "player", "A player's card" },
-            new[] { "link", "Link Discord to an in-game rider" }, new[] { "unlink", "Admins: remove a player's link" }, new[] { "reportplayer", "Report a player to staff" },
+            new[] { "link", "Link Discord to an in-game rider" }, new[] { "unlink", "Remove that link" }, new[] { "reportplayer", "Report a player to staff" },
             new[] { "warn", "Warn a player" }, new[] { "unwarn", "Clear warnings" }, new[] { "kick", "Kick an online player" }, new[] { "tempban", "Temporary ban" },
             new[] { "punishments", "Recent warnings, kicks and bans" }, new[] { "say", "Chat message to the game" },
             new[] { "ban", "Permanent ban" }, new[] { "unban", "Lift a ban" }, new[] { "restart", "Restart the event or server" }, new[] { "console", "Run a console command" } };
@@ -602,7 +602,7 @@ namespace MxbManager
             if (rule != null && !rule.Enabled) { why = "⛔ /" + name + " is turned off on this server."; return false; }
             if (have == Level.Admin) return true;
             var all = Clean(C.CommandRoleIds);
-            if (all.Count > 0 && have == Level.Public && name != "link" && name != "reportplayer" && !roles.Any(all.Contains)) { why = "⛔ The bot's commands are locked to " + Mentions(all) + " on this server."; return false; }
+            if (all.Count > 0 && have == Level.Public && name != "link" && name != "unlink" && name != "reportplayer" && !roles.Any(all.Contains)) { why = "⛔ The bot's commands are locked to " + Mentions(all) + " on this server."; return false; }
             var only = rule == null ? new List<string>() : Clean(rule.RoleIds);
             if (only.Count > 0)
             {
@@ -610,7 +610,7 @@ namespace MxbManager
                 why = "⛔ /" + name + " is locked to " + Mentions(only) + "."; return false;
             }
             Level need; if (!needs.TryGetValue(name, out need)) need = Level.Admin;
-            if (need == Level.Public && !C.PublicCommands && name != "link" && name != "reportplayer") need = Level.Mod;
+            if (need == Level.Public && !C.PublicCommands && name != "link" && name != "unlink" && name != "reportplayer") need = Level.Mod;
             if (have < need) { why = "⛔ You need the " + (need == Level.Admin ? "admin" : "moderator") + " role for /" + name + "."; return false; }
             return true;
         }
@@ -693,12 +693,13 @@ namespace MxbManager
                 if (uid == null) return;
                 string ans;
                 Events.Add("info", "command", "discord: /" + name + " " + string.Join(" ", opts.Select(kv => kv.Key + ":" + kv.Value)) + " (by " + by + ")");
-                if (name == "link") ans = opts.ContainsKey("code") && !string.IsNullOrWhiteSpace(opts["code"]) ? Links.RequestCode(opts["code"], uid, uname)
-                                                                                                         : Links.Request(opts.ContainsKey("player") ? opts["player"] : "", uid, uname);
-                // only admins remove links (a player can't unlink themselves, so a link can't be dropped to dodge a ban)
-                else if (have < Level.Admin) ans = "⛔ Only admins can remove a Discord link. Linked to the wrong rider? Ask an admin.";
-                else if (!opts.ContainsKey("player") || string.IsNullOrWhiteSpace(opts["player"])) ans = "Tell me which player to unlink: their in-game name, race number or GUID.";
-                else { OnlinePlayer o2; string e2; var r2 = Resolve(opts["player"], out o2, out e2); ans = r2 == null ? e2 : Links.Unlink(r2, by) == "ok" ? "✅ Unlinked **" + Esc(r2.Names.LastOrDefault()) + "**." : "That player isn't linked."; }
+                if (name == "link") ans = Links.Request(opts.ContainsKey("player") ? opts["player"] : "", uid, uname);
+                else if (opts.ContainsKey("player"))
+                {
+                    if (have < Level.Mod) ans = "⛔ Only staff can unlink someone else.";
+                    else { OnlinePlayer o2; string e2; var r2 = Resolve(opts["player"], out o2, out e2); ans = r2 == null ? e2 : Links.Unlink(r2, by) == "ok" ? "✅ Unlinked **" + Esc(r2.Names.LastOrDefault()) + "**." : "That player isn't linked."; }
+                }
+                else { var mine = Links.ByDiscord(uid); ans = mine == null ? "You're not linked to a rider." : Links.Unlink(mine, by) == "ok" ? "✅ Unlinked from **" + Esc(mine.Names.LastOrDefault()) + "**." : "Couldn't unlink."; }
                 Reply(id, token, ans, true);
                 return;
             }

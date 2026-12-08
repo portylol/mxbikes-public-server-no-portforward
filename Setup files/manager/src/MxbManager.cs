@@ -48,12 +48,6 @@ namespace MxbManager
         public string KickAnnounce = "{name} was kicked by {admin}|Reason: {reason}";
         public string BanAnnounce = "{name} was {type} by {admin}|Reason: {reason}|Expires: {expires}";
         public bool AlwaysAnnounceBans = true;   // show type, length and reason in chat for every ban of an online player
-        // timed chat messages (Settings → Chat Messages)
-        public bool ChatMessagesOn = false;
-        public List<string> ChatMessages = new List<string>();
-        public int ChatMessageMinutes = 10;
-        public bool ChatMessagesRandom = true;
-        public bool ChatMessagesNeedPlayers = true;
         public int PunishDelaySec = 5;           // seconds between the chat notice and the kick/ban, so the player can read it
         public string DefaultAdmin = "Admin";    // admin name used for console commands (!warn, !tempban, ...)
         // Banned players who try to join: let them in for a few seconds, show why in chat, then remove them.
@@ -99,7 +93,6 @@ namespace MxbManager
         public List<string> LogDisabled = new List<string>();   // log kinds not written to disk (see Log.Kinds)
         public bool TrackRaceStats = false;     // no longer used (race stats were removed); kept so old config files load
         public DiscordConfig Discord = new DiscordConfig();
-        public PluginConfig Plugin = new PluginConfig();
     }
 
     public static class U
@@ -843,11 +836,7 @@ namespace MxbManager
             {
                 Thread.Sleep(500);
                 if (!still()) return;
-                if (next > 0 && U.Now() >= next)
-                {
-                    if (next == start + wait * 1000L)
-                        PluginTalk.NoticeFor(p.Guid, "banned", r.BanBy, r.BanReason, ExpiresText(r.BanType, r.BanUntil), (int)Math.Max(1, (end - U.Now()) / 1000));
-                    Say(msg, "ban"); next = every > 0 ? U.Now() + Math.Max(3, every) * 1000L : 0; }
+                if (next > 0 && U.Now() >= next) { Say(msg, "ban"); next = every > 0 ? U.Now() + Math.Max(3, every) * 1000L : 0; }
             }
             var on = ServerLog.OnlineList().FirstOrDefault(x => x.Guid == p.Guid);
             if (on == null) return;
@@ -991,7 +980,6 @@ namespace MxbManager
             var rec = ServerLog.GetRecord(guid);
             int count = ActiveWarnings(rec);
             bool online = ServerLog.OnlineList().Any(p => p.Guid == guid);
-            if (online) PluginTalk.NoticeFor(guid, "warn", by, reason, c.WarnLimit > 0 ? "Warning " + count + " of " + c.WarnLimit : "", 0);
             if (c.WarnAnnounce && online) Say(Fill(c.WarnMessage, name, reason, count, by), "warn");
             if (c.WarnLimit > 0 && count >= c.WarnLimit)
             {
@@ -1020,14 +1008,11 @@ namespace MxbManager
         }
 
         // Gives the player time to read the chat notice before they're removed.
-        // With the in-game plugin the player also gets a full-screen notice: wait for whichever is longer.
-        static void NoticeDelay(bool chat = true, int pluginSecs = 0)
+        static void NoticeDelay()
         {
-            int s = chat ? Math.Min(Program.Cfg.PunishDelaySec, 30) : 0;
-            s = Math.Max(s, Math.Min(pluginSecs, 60));
-            if (s > 0) Thread.Sleep(s * 1000);
+            int s = Program.Cfg.PunishDelaySec;
+            if (s > 0) Thread.Sleep(Math.Min(s, 30) * 1000);
         }
-        static PluginConfig PC { get { return Program.Cfg.Plugin ?? new PluginConfig(); } }
 
         public static string Kick(string guid, string name, string reason, bool announce, string source, string by)
         {
@@ -1035,9 +1020,11 @@ namespace MxbManager
             var p = ServerLog.OnlineList().FirstOrDefault(x => x.Guid == guid || (guid == null && x.Name == name));
             if (p == null) return "That player isn't online.";
             ServerLog.RecordSanction(p.Guid, p.Name, "kick", reason, source, 0, by);
-            int shown = PluginTalk.NoticeFor(p.Guid, "kick", by, reason, "", PC.KickNoticeSeconds);
-            if (announce) Say(Chat(c.KickAnnounce, p.Name, by, reason, null, 0, 0), "kick");
-            if (announce || shown > 0) NoticeDelay(announce, shown);
+            if (announce)
+            {
+                Say(Chat(c.KickAnnounce, p.Name, by, reason, null, 0, 0), "kick");
+                NoticeDelay();
+            }
             return Server.SendCommand(c.KickCmd.Replace("{name}", p.Name).Replace("{num}", p.Num.ToString()).Replace("{guid}", p.Guid ?? ""), source);
         }
 
@@ -1053,13 +1040,10 @@ namespace MxbManager
             string banType = kind.Substring(4);
             // 1) tell them in chat (type, admin, reason, expiry) and give them a few seconds to read it -
             //    the game's own disconnect screen only ever says "Banned / By admin"
-            if (p != null)
+            if (p != null && (announce || c.AlwaysAnnounceBans))
             {
-                bool say = announce || c.AlwaysAnnounceBans;
-                int shown = PluginTalk.NoticeFor(p.Guid, "ban", by, (banType == "temp" ? "Banned for " + FormatSeconds(seconds) : banType == "perm" ? "Banned permanently" : "Banned until the server restarts") + " - " + (string.IsNullOrEmpty(reason) ? "no reason given" : reason),
-                    ExpiresText(banType, sanc != null ? sanc.Until : 0), PC.BanNoticeSeconds);
-                if (say) Say(Chat(c.BanAnnounce, p.Name, by, reason, banType, seconds, sanc != null ? sanc.Until : 0), "ban");
-                if (say || shown > 0) NoticeDelay(say, shown);
+                Say(Chat(c.BanAnnounce, p.Name, by, reason, banType, seconds, sanc != null ? sanc.Until : 0), "ban");
+                NoticeDelay();
             }
             // 2) blacklist (so it survives restarts) - unless the manager shows banned players why when they rejoin.
             //    Players with a linked Discord account are always refused at the door: they are told on Discord instead.
@@ -1604,11 +1588,6 @@ namespace MxbManager
                 var iep = (IPEndPoint)ep;
                 var ip = U.Norm(iep.Address);
                 string key = ip + ":" + iep.Port;
-                if (PluginTalk.IsQuery(buf, n))
-                {   // the MXB In-game Plugin asking for this server's rules: answered here, never passed to the game
-                    if (!Program.Cfg.RelayBlocked.Any(r => U.IpMatch(ip, r))) { try { PluginTalk.Handle(s, buf, n, ep, key); } catch (Exception e) { Log.Debug("plugin", e.Message); } }
-                    continue;
-                }
                 Flow f;
                 lock (flows)
                 {
@@ -2428,11 +2407,6 @@ namespace MxbManager
                 case "/api/update/check": return Updates.Check(method == "POST");
                 case "/api/update/install": if (method != "POST") return new { ok = false, error = "Use POST" }; return Updates.Install();
                 case "/api/update/status": return Updates.Status();
-                case "/api/chat/sendnow": { if (method != "POST") return new { ok = false, error = "Use POST" }; string r = ChatMessages.SendNow(); return r == "ok" ? (object)new { ok = true } : new { ok = false, error = r }; }
-                case "/api/plugin/status": return Plugin.Status();
-                case "/api/plugin/check": return Plugin.CheckRelease(true);
-                case "/api/plugin/install": if (method != "POST") return new { ok = false, error = "Use POST" }; return Plugin.Install();
-                case "/api/plugin/remove": if (method != "POST") return new { ok = false, error = "Use POST" }; return Plugin.Remove();
                 case "/api/ui/show":   // used by "MXB Manager.exe" when the manager is already running
                     Program.OpenUi(Program.UiUrl ?? "http://127.0.0.1:" + c.WebPort + "/");
                     return Ok();
@@ -2443,9 +2417,6 @@ namespace MxbManager
                         var copy = U.Json().Deserialize<Config>(U.ToJson(c));
                         if (copy.Discord == null) copy.Discord = new DiscordConfig();
                         copy.Discord.BotToken = string.IsNullOrEmpty(c.Discord != null ? c.Discord.BotToken : null) ? "" : "•••• saved ••••";
-                        // nor the in-game admin password hash
-                        if (copy.Plugin == null) copy.Plugin = new PluginConfig();
-                        copy.Plugin.AdminPasswordHash = ""; copy.Plugin.AdminPasswordSalt = ""; copy.Plugin.AdminPasswordNew = "";
                         return copy;
                     }
                 case "/api/manager/elevate":
@@ -2479,22 +2450,6 @@ namespace MxbManager
             if (n.AlertKeywords == null) n.AlertKeywords = new List<string>();
             if (n.LogDisabled == null) n.LogDisabled = new List<string>();
             if (n.Discord == null) n.Discord = new DiscordConfig();
-            if (n.Plugin == null) n.Plugin = new PluginConfig();
-            {
-                var pg = n.Plugin;
-                pg.MenuKey = (pg.MenuKey ?? "").Trim().ToUpper();
-                if (!Regex.IsMatch(pg.MenuKey, @"^F([1-9]|1[0-2])$")) return new { ok = false, error = "In-game menu key: pick F1 to F12." };
-                if (pg.KickNoticeSeconds < 0 || pg.KickNoticeSeconds > 60 || pg.BanNoticeSeconds < 0 || pg.BanNoticeSeconds > 60) return new { ok = false, error = "Notice times must be 0 to 60 seconds." };
-                pg.ListAddress = (pg.ListAddress ?? "").Trim();
-                if (pg.ListAddress.Length > 0 && !Regex.IsMatch(pg.ListAddress, @"^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$")) return new { ok = false, error = "Server-list address should look like 203.0.113.5:54212 (your internet address and game port)." };
-                pg.GameDir = (pg.GameDir ?? "").Trim();
-                if (pg.GameDir.Length > 0 && !File.Exists(Path.Combine(pg.GameDir, "mxbikes.exe"))) return new { ok = false, error = "MX Bikes folder: mxbikes.exe isn't in " + pg.GameDir };
-                pg.AdminReasons = (pg.AdminReasons ?? new List<string>()).Select(x => (x ?? "").Trim()).Where(x => x.Length > 0).Take(12).ToList();
-                if (pg.AdminReasons.Any(x => x.Length > 60)) return new { ok = false, error = "Quick reasons for in-game admin actions: keep each one under 60 characters." };
-                if (pg.AdminPasswordNew != null && pg.AdminPasswordNew.Length > 0 && pg.AdminPasswordNew.Length < 6) return new { ok = false, error = "The in-game admin password needs at least 6 characters." };
-                Plugin.SetPassword(pg, c.Plugin);
-            }
-            bool pluginToggled = c.Plugin == null || n.Plugin.Enabled != c.Plugin.Enabled || n.Plugin.GameDir != c.Plugin.GameDir;
             // the UI only ever sees a masked token; keep the stored one unless a new one was typed
             string oldToken = c.Discord != null ? (c.Discord.BotToken ?? "") : "";
             if (n.Discord.BotToken == null || n.Discord.BotToken.StartsWith("••••")) n.Discord.BotToken = oldToken;
@@ -2543,8 +2498,6 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
             Program.Cfg = n;
             Program.SaveConfig();
             Events.Add("info", "config", "Manager settings saved");
-            string pluginWarn = pluginToggled ? Plugin.ApplyEnabled() : null;
-            Plugin.WriteSettings(true);
             if (n.HideManagerConsole != c.HideManagerConsole) AppWindow.ApplyConsole();   // shows or removes the console window
             if (relayChanged || n.AutoPortMap != c.AutoPortMap) PortMap.Retry();
             try { DiscordBot.OnConfigSaved(discordBefore); } catch (Exception e) { Events.Add("error", "discord", "Discord restart failed: " + e.Message); }
@@ -2566,7 +2519,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
                 Relay.Start();
                 if (Server.Running) Events.Add("warn", "config", "Relay/port settings changed - restart the server so it uses the new game port.");
             }
-            return new { ok = true, restartServer = relayChanged && Server.Running, warning = pluginWarn };
+            return new { ok = true, restartServer = relayChanged && Server.Running };
         }
 
         static object PlayerAction(Dictionary<string, object> b)
@@ -2708,7 +2661,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
     // ------------------------------------------------------------------ main
     public static class Program
     {
-        public const string Version = "1.2.7";
+        public const string Version = "1.2.1";
         public static Config Cfg;
         public static string ManagerDir;
         static string cfgPath;
@@ -2818,11 +2771,6 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
             ThreadPool.RegisterWaitForSingleObject(quitSignal, (s, t) => { Events.Add("info", "manager", "Closing for an update"); CleanupOnExit(); Shutdown(); }, null, -1, true);
             Relay.Start();
             PortMap.Start();
-            new Thread(() =>
-            {
-                Thread.Sleep(20000);
-                while (!quit) { Plugin.WriteSettings(); Plugin.AutoUpdateTick(); for (int i = 0; i < 6 * 60 && !quit; i++) Thread.Sleep(60000); }
-            }) { IsBackground = true, Name = "plugin" }.Start();
             ThreadPool.QueueUserWorkItem(delegate { try { GameFiles.Tracks(true); } catch { } });
             if (Cfg.AutoStartServer && !Server.Running) Server.Start();
 
@@ -2841,7 +2789,6 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
                     try { NetMon.SampleAdapters(); Relay.Sample(NetMon.Rx, NetMon.Tx); ServerLog.SaveHistoryIfDirty(); } catch (Exception e) { LoopError("sampler", e); }
                     if (U.Now() - lastCleanup > 3600000) { lastCleanup = U.Now(); Log.Cleanup(Cfg.LogRetentionDays); }
                     if (U.Now() - lastPunishTick > 5000) { lastPunishTick = U.Now(); try { Punish.Tick(); } catch (Exception e) { LoopError("punishments", e); } }
-                    try { ChatMessages.Tick(); } catch (Exception e) { LoopError("chat-messages", e); }
                     Thread.Sleep(1000);
                 }
             });

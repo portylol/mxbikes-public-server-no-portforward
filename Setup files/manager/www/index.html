@@ -149,12 +149,6 @@ a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)
 #appFoot a{color:#8b93a3;text-decoration:none}#appFoot a:hover{color:var(--text)}
 #appFoot .lnk{background:none;border:0;color:#8b93a3;font:inherit;cursor:pointer;padding:0}#appFoot .lnk:hover{color:var(--text)}
 body:has(.savebar.show) #toast{bottom:86px}
-.pcard .good{color:var(--good)}.pcard .bad{color:var(--bad)}.pcard .warn{color:var(--warn)}
-.pcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:14px 0 6px}
-.pcard .pstate{font-size:15px;margin-bottom:8px}
-.pcard .pk{display:flex;gap:14px;padding:5px 0;border-top:1px solid var(--line)}
-.pcard .pk>span:first-child{min-width:130px;flex:none}
-.pcard .pk>span:last-child{min-width:0;overflow-wrap:anywhere}
 #updPill{display:none;cursor:pointer;border-color:#21503e;color:var(--good)}
 </style>
 <link rel="icon" href="/favicon.ico">
@@ -423,7 +417,6 @@ body:has(.savebar.show) #toast{bottom:86px}
         <div class="note small" style="margin-top:18px"><b>How the relay works.</b> With the relay on (the default), playit sends traffic to UDP <b id="sPub"></b> as before. The manager listens there and passes each connection to the game, which runs on UDP <b id="sInt"></b>. That middle step lets the manager measure every connection and drop or block it instantly. Your playit tunnel settings don't need to change.</div>
         <div class="note warn small">Start the server from this manager, not your own shortcut or .bat. A shortcut that starts the game on the public port collides with the relay.</div>
       </div>
-      <div id="sx-chatmsgs"><div style="margin-top:14px"><button class="b" id="chatSendNow">Send one now</button> <span class="muted small">Sends the next message straight away (save your changes first).</span></div></div>
       <div id="sx-windows">
         <div class="note small" style="margin-top:18px">🖥️ When the manager runs in the background, look for its icon in the <b>system tray</b> (bottom-right, by the clock; it may be under the <b>^</b> arrow). Double-click it to open this window, right-click → <b>Quit manager</b> to close it. Closing this window never stops the server.</div>
       </div>
@@ -450,9 +443,6 @@ body:has(.savebar.show) #toast{bottom:86px}
       </div>
       <div id="sx-advanced">
         <div class="srow"><div class="sl"><b>Run as administrator</b><small>Needed for Windows Firewall blocks and for closing connections. Windows asks for permission, and the relay restarts (players may lag for a moment).</small></div><div class="sc sw-c"><button class="b" id="elevate">Restart as administrator</button></div></div>
-      </div>
-      <div id="sx-plugin" data-top="1">
-        <div class="pcard" id="plgCard"><span class="muted small">Checking the plugin…</span></div>
       </div>
       <div id="sx-about">
         <div class="aboutcard">
@@ -520,7 +510,6 @@ async function api(path, body){
   if(!r.ok && r.status===403) throw new Error("Session expired - reload the page");
   return r.json();
 }
-document.addEventListener("click", e => { if(e.target && e.target.id === "chatSendNow") act("/api/chat/sendnow", {}, "Sent to game chat"); });
 async function act(path, body, okMsg){
   try{ const r = await api(path, body); if(r && r.ok === false){ toast(r.error || "Failed", true); return r; } if(okMsg) toast(okMsg); return r; }
   catch(e){ toast(e.message, true); }
@@ -1088,12 +1077,6 @@ const SET_PAGES = [
     ["BanAlsoBlacklist","bool","Bans also add the player to the blacklist file",""],
     ["WhitelistFile","text","Whitelist file name","In the server folder."],["BlacklistFile","text","Blacklist file name","In the server folder."],
     ["WhitelistReloadCmd","text","Whitelist reload command",""],["BlacklistReloadCmd","text","Blacklist reload command",""]]},
-  {g:"Server", id:"chatmsgs", ic:"💬", name:"Chat Messages", desc:"Messages the manager sends to game chat every so often: your rules, Discord invite, tips.", fields:[
-    ["ChatMessagesOn","bool","Send timed chat messages",""],
-    ["ChatMessages","lines","Messages","One message per line. Use | to split one message over several chat lines. {players}, {track}, {server} and {time} are filled in. Lines starting with ! are skipped (those are server commands)."],
-    ["ChatMessageMinutes","int","Every (minutes)","1 to 1440."],
-    ["ChatMessagesRandom","bool","Random order","Off = in order, top to bottom."],
-    ["ChatMessagesNeedPlayers","bool","Only while someone is on the server","On = nothing is sent to an empty server."]]},
   {g:"Moderation", id:"chat", ic:"💬", name:"Chat Messages", desc:"What players see in chat when someone is kicked or banned. {name} {admin} {reason} {type} {length} {expires}; a | starts a new chat line.", fields:[
     ["KickAnnounce","text","Kick message",""],
     ["BanAnnounce","text","Ban message",""],
@@ -1118,7 +1101,7 @@ const SET_PAGES = [
     ["Discord.PublicCommands","bool","Public commands for everyone","Off = only moderators and admins can use /status /players /player."],
     ["Discord.Commands","cmds","Each command","Turn single commands off, or lock one to specific role IDs (that replaces who can normally use it; admins can always use enabled commands). Turning a command off removes it from Discord's / menu. /member warn, /member ban… (for Discord users) follow the switch and lock of /warn, /ban…"]]},
   {g:"Discord", id:"linking", ic:"🔗", name:"Account Linking", desc:"Players connect their Discord account to their MX Bikes rider: they type /link with their in-game name, race number or GUID in your Discord, then join the server within 5 minutes to prove it's them. Staff can also link anyone by hand from the player card. One rider per Discord account.", fields:[
-    ["Discord.LinkEnabled","bool","Allow players to link accounts","Adds /link (players) and /unlink (admins only) to Discord."],
+    ["Discord.LinkEnabled","bool","Allow players to link accounts","Adds /link and /unlink to Discord."],
     ["Discord.LinkedRoleId","id","Linked role ID","Optional. Given to everyone who links. The bot needs Manage Roles and its role must be above this role."],
     ["Discord.BannedRoleId","id","Banned role ID","Optional. Given to linked players while they're banned, removed when the ban ends."],
     ["Discord.RequireLink","bool","Require a linked Discord account to play","Players must be in your Discord server and have linked their rider. Others are told how (invite + /link) and removed after the same 30 s as banned players. If the bot is offline nobody is removed for this."],
@@ -1149,25 +1132,6 @@ const SET_PAGES = [
     ["Discord.Card.Names","vis","Other names",""],
     ["Discord.Card.Discord","vis","Linked Discord account",""],["Discord.Card.Guid","vis","GUID",""],["Discord.Card.Warnings","vis","Warnings",""],
     ["Discord.Card.Ban","vis","Ban status",""],["Discord.Card.Punishments","vis","Punishment history",""]]},
-  {g:"In-game", id:"plugin", ic:"🎮", name:"In-game Plugin", desc:"The MX Bikes plugin adds an in-game menu, kick and ban notices, and joins your server through playit straight from the server list. These settings are sent to the plugin on this PC automatically.", fields:[
-    ["Plugin.Enabled","bool","Plugin on","Off = MX Bikes doesn't load the plugin. Takes effect the next time the game starts."],
-    ["Plugin.MenuKey","text","Menu key","F1 to F12. Opens the in-game menu."],
-    ["Plugin.MenuForEveryone","bool","Everyone on your server can open the menu","Players see the public parts. Admin actions always need the admin password below."],
-    ["Plugin.AdminPasswordNew","password","In-game admin password","Typed in the menu's Admin page to kick, warn and ban players from the game. At least 6 characters. Leave empty to keep the current one."],
-    ["Plugin.AdminReasons","lines","Quick reasons for in-game admin actions","One per line (up to 12). Shown as buttons on the in-game Admin page."],
-    ["Plugin.AutoRoute","bool","Join through playit from the server list","Clicking your server in the in-game list connects through your playit address instead of your home address. Other servers aren't affected."],
-    ["Plugin.ListAddress","text","Server-list address","Your internet address and game port as the server list shows it, e.g. 203.0.113.5:54212. Leave empty to detect it."],
-    ["Plugin.KickBanNotices","bool","Kick and ban notices","A full-screen notice says who kicked or banned the player, why and for how long, before they're removed."],
-    ["Plugin.BlockControls","bool","Lock controls during the notice",""],
-    ["Plugin.KickNoticeSeconds","int","Kick notice (seconds)","0 to 60."],
-    ["Plugin.BanNoticeSeconds","int","Ban notice (seconds)","0 to 60. Shown when you ban a player, and when a banned player joins."],
-    ["Plugin.AutoUpdate","bool","Update the plugin automatically","Installs new plugin versions while MX Bikes is closed."],
-    ["Plugin.GameDir","text","MX Bikes folder","Your Steam MX Bikes folder. Leave empty to find it automatically."]]},
-  {g:"In-game", id:"forced", ic:"🔒", name:"Player Settings on Your Server", desc:"Force MXB In-game Plugin settings on everyone who joins your server. When they join, players with the plugin get a pop-up listing what your server forces, and those switches are locked in their in-game menu while they're on your server. Their own choices come back when they leave. Uses the relay (on by default), so nothing else needs opening.", fields:[
-    ["Plugin.ForceNotices","force","Kick and ban notices","Force on so players always see who kicked or banned them, why and for how long."],
-    ["Plugin.ForcePlayitFromList","force","Join through playit from the server list",""],
-    ["Plugin.ForceJoinHint","force","\"Press F8 for the MXB menu\" hint","The short hint shown when a player joins."],
-    ["Plugin.ForceMessage","text","Pop-up message","Optional. Shown in the pop-up under the list, e.g. \"Notices are required here.\""]]},
   {g:"Data", id:"stats", ic:"🔔", name:"Alerts", desc:"", fields:[
     ["AlertKeywords","list","Alert keywords","Comma separated. An alert is raised when any console line contains one."]]},
   {g:"Data", id:"logging", ic:"📝", name:"Logging", desc:"", fields:[
@@ -1186,9 +1150,6 @@ function sRow([k,type,label,hint], val){
   const id = sid(k), h = hint ? `<small>${hint}</small>` : "";
   if(type==="bool") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc sw-c"><label class="sw"><input type="checkbox" id="${id}" ${val?"checked":""}><i></i></label></div></div>`;
   if(type==="vis"){ const o=[["all","Everyone"],["staff","Staff only"],["off","Hidden"]]; return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><select id="${id}">${o.map(([a,b])=>`<option value="${a}" ${(val||"all")===a?"selected":""}>${b}</option>`).join("")}</select></div></div>`; }
-  if(type==="password") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><input id="${id}" type="password" value="" autocomplete="new-password" placeholder="${PLG && PLG.passwordSet ? "•••• set: type to change" : "Not set"}"></div></div>`;
-  if(type==="lines") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><textarea id="${id}" rows="6" spellcheck="true" placeholder="Welcome to {server}! Be respectful.|Join our Discord: discord.gg/...">${esc((val||[]).join("\n"))}</textarea></div></div>`;
-  if(type==="force"){ const o=[["","Player's choice"],["on","Force on"],["off","Force off"]]; return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><select id="${id}">${o.map(([a,b])=>`<option value="${a}" ${(val||"")===a?"selected":""}>${b}</option>`).join("")}</select></div></div>`; }
   if(type==="textarea") return `<div class="srow" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc"><textarea id="${id}" rows="3" spellcheck="false">${esc(val ?? "")}</textarea></div></div>`;
   if(type==="cmds") return `<div class="srow srow-wide" data-k="${k}"><div class="sl"><b>${label}</b>${h}</div><div class="sc" id="${id}">${cmdsTable(val)}</div></div>`;
   const v = (type==="list"||type==="roles") ? (val||[]).join(", ") : (val ?? "");
@@ -1205,7 +1166,7 @@ function cmdsTable(rules){
 }
 async function loadCmds(){ try { const s = await api("/api/discord/status"); DCMDS = s.commandList || []; const el = $("#"+sid("Discord.Commands")); if(el){ const keepDirty = setDirty; el.innerHTML = cmdsTable(getPath(CFG,"Discord.Commands")); if(!keepDirty){ setSnap = sCollect(); markDirty(); } } } catch(e){} }
 function sRead([k,type]){ const el=$("#"+sid(k)); if(!el) return undefined; if(type==="bool") return el.checked;
-  if(type==="cmds"){ if(!DCMDS) return getPath(CFG,k)||[]; const rows=[...el.querySelectorAll("tr[data-cmd]")].map(tr => ({Name:tr.dataset.cmd, Enabled:tr.querySelector(".cOn").checked, RoleIds:tr.querySelector(".cRoles").value.split(",").map(s=>s.trim()).filter(Boolean)})); return rows.filter(r => !r.Enabled || r.RoleIds.length); } if(type==="int") return parseInt(el.value)||0; if(type==="list"||type==="roles") return el.value.split(",").map(s=>s.trim()).filter(Boolean); if(type==="lines") return el.value.split("\n").map(s=>s.trim()).filter(Boolean); return el.value; }
+  if(type==="cmds"){ if(!DCMDS) return getPath(CFG,k)||[]; const rows=[...el.querySelectorAll("tr[data-cmd]")].map(tr => ({Name:tr.dataset.cmd, Enabled:tr.querySelector(".cOn").checked, RoleIds:tr.querySelector(".cRoles").value.split(",").map(s=>s.trim()).filter(Boolean)})); return rows.filter(r => !r.Enabled || r.RoleIds.length); } if(type==="int") return parseInt(el.value)||0; if(type==="list"||type==="roles") return el.value.split(",").map(s=>s.trim()).filter(Boolean); return el.value; }
 const sCollect = () => JSON.stringify(SET_ALL.map(sRead));
 function renderSettings(){
   if(!CFG) return;
@@ -1220,7 +1181,7 @@ function renderSettings(){
     let pg = $("#sp-"+p.id);
     if(!pg){ pg = document.createElement("div"); pg.className = "spage"; pg.id = "sp-"+p.id; $("#setMain").appendChild(pg);
       pg.innerHTML = `<h2 class="pt">${p.name}</h2>${p.desc?`<p class="pd">${p.desc}</p>`:""}<div class="sfields"></div>`;
-      const extra = $("#sx-"+p.id); if(extra){ if(extra.dataset.top) pg.insertBefore(extra, pg.querySelector(".sfields")); else pg.appendChild(extra); } }
+      const extra = $("#sx-"+p.id); if(extra) pg.appendChild(extra); }
     pg.querySelector(".sfields").innerHTML = p.fields.map(f => sRow(f, getPath(CFG, f[0]))).join("");
     pg.classList.toggle("on", p.id === setPage);
   });
@@ -1228,7 +1189,7 @@ function renderSettings(){
   setSnap = sCollect(); markDirty();
   if(!DCMDS) loadCmds();
 }
-function showSetPage(id){ setPage = id; localStorage.setItem("setPage", id); $$("#setSide button").forEach(b => b.classList.toggle("on", b.dataset.sp===id)); $$(".spage").forEach(p => p.classList.toggle("on", p.id==="sp-"+id)); $("#setMain").scrollTop = 0; if(id==="about") showAbout(); if(id==="plugin") loadPlugin(); }
+function showSetPage(id){ setPage = id; localStorage.setItem("setPage", id); $$("#setSide button").forEach(b => b.classList.toggle("on", b.dataset.sp===id)); $$(".spage").forEach(p => p.classList.toggle("on", p.id==="sp-"+id)); $("#setMain").scrollTop = 0; if(id==="about") showAbout(); }
 function markDirty(){
   setDirty = sCollect() !== setSnap;
   $("#saveBar").classList.toggle("show", setDirty); if(!setDirty) $("#saveBar").classList.remove("err");
@@ -1257,7 +1218,6 @@ $("#setSave").onclick = async () => {
   setDirty = false;   // lets loadConfig() redraw the page after a successful save
   const r = await saveConfig(c => vals.forEach(([k,v]) => setPath(c, k, v)), "Settings saved");
   if(!r || !r.ok) markDirty();
-  else { if(r.warning) toast(r.warning, true); if(setPage==="plugin") loadPlugin(); }
 };
 // leaving the Settings tab with unsaved changes: Discord-style nudge
 const _showTab = showTab;
@@ -1286,43 +1246,6 @@ $("#relaySave").onclick = () => saveConfig(c => RELAY_FIELDS.forEach(f=>c[f[0]]=
 $("#relayRulesSave").onclick = () => saveConfig(c => { c.RelayBlocked = $("#relayBlocked").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean); c.RelayAllowed = $("#relayAllowed").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean); }, "IP rules saved");
 $("#elevate").onclick = async () => { if(!confirm("Restart the manager as administrator? Windows will ask for permission. The relay restarts too, so connected players may lag for a moment.")) return; const r = await act("/api/manager/elevate",{}); if(r&&r.ok){ toast("Restarting as administrator… this page reconnects by itself."); setTimeout(()=>location.reload(), 6000); } };
 onTab.settings = () => { loadConfig().then(loadLogKinds); $("#lgDir").textContent = ""; showSetPage(setPage); };
-
-// ---------- in-game plugin (Settings → In-game Plugin)
-let PLG = null, plgTimer = null;
-async function loadPlugin(){
-  let s; try{ s = await api("/api/plugin/status"); }catch(e){ $("#plgCard").innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
-  PLG = s;
-  const pw = $("#"+sid("Plugin.AdminPasswordNew")); if(pw) pw.placeholder = s.passwordSet ? "•••• set: type to change" : "Not set";
-  const rel = s.release || {}, row = (k, v) => `<div class="pk"><span class="muted">${k}</span><span>${v}</span></div>`;
-  let state;
-  if(!s.gameFound) state = `<b class="bad">MX Bikes wasn't found</b><div class="small muted">Set the MX Bikes folder below.</div>`;
-  else if(!s.installed) state = `<b>Not installed</b>`;
-  else state = `<b class="${s.active?"good":"muted"}">${s.active?"Installed and on":"Installed, turned off"}</b> <span class="muted">· version ${esc(s.version||"?")}</span>`;
-  const latest = !rel.ok ? `<span class="bad">${esc(rel.error||"Couldn't check")}</span>` : rel.released ? `v${esc(rel.latest)}` + (s.newer ? ` <span class="pill good">update available</span>` : "") : `<span class="muted">Not released yet</span>`;
-  const r = s.route || {};
-  const route = !getPath(CFG,"Plugin.AutoRoute") ? `<span class="muted">Off</span>` : r.ready ? `<span class="mono">${esc(r.from)}</span> → <span class="mono">${esc(r.to)}</span>` : `<span class="warn">${esc(r.problem||"")}</span>`;
-  const busy = s.job === "installing";
-  $("#plgCard").innerHTML = `<div class="pstate">${state}</div>` +
-    row("Latest release", latest) + row("playit routing", route) +
-    row("Admin password", s.passwordSet ? `Set · <a href="#" id="plgPwClear" class="small">remove</a>` : `<span class="muted">Not set</span>`) +
-    row("Game", s.gameRunning ? `<span class="warn">MX Bikes is running. Close it to install or remove the plugin.</span>` : `<span class="muted">${esc(s.game||"–")}</span>`) +
-    row("Settings file", `<span class="mono small">${esc(s.settingsFile)}</span>`) +
-    (s.job === "failed" ? `<div class="note warn small">Install failed: ${esc(s.jobError)}</div>` : "") +
-    `<div class="row" style="margin-top:12px">` +
-      (s.canInstall && (!s.installed || s.newer) ? `<button class="b primary" id="plgInstall" ${busy?"disabled":""}>${busy?"Installing…":s.installed?"Update plugin":"Install plugin"}</button>` : "") +
-      `<button class="b" id="plgCheck">Check for plugin updates</button>` +
-      (s.installed ? `<button class="b danger" id="plgRemove">Remove plugin</button>` : "") +
-      `<a class="b" href="${s.repo}" target="_blank" rel="noopener noreferrer">Plugin on GitHub</a></div>`;
-  const on = (id, f) => { const e = $("#"+id); if(e) e.onclick = f; };
-  on("plgInstall", async () => { const x = await act("/api/plugin/install", {}); if(x && x.ok){ toast("Installing the plugin…"); pollPlugin(); } });
-  on("plgCheck", async () => { await api("/api/plugin/check", {}); await loadPlugin(); toast(PLG.release && PLG.release.released ? `Latest plugin: v${PLG.release.latest}` : "The plugin hasn't been released yet"); });
-  on("plgRemove", async () => { if(!confirm("Remove the in-game plugin from MX Bikes?")) return; const x = await act("/api/plugin/remove", {}, "Plugin removed"); if(x && x.ok) loadPlugin(); });
-  on("plgPwClear", async e => { e.preventDefault(); if(setDirty){ toast("Save or reset your other changes first.", true); return; }
-    if(!confirm("Remove the in-game admin password? Admin actions in the game stop working until you set a new one.")) return;
-    const x = await saveConfig(c => { c.Plugin.AdminPasswordClear = true; }, "Admin password removed"); if(x && x.ok) loadPlugin(); });
-  if(busy) pollPlugin();
-}
-function pollPlugin(){ clearTimeout(plgTimer); plgTimer = setTimeout(async () => { if(setPage==="plugin" && curTab==="settings") await loadPlugin(); }, 1500); }
 
 // ---------- about, links, update check (footer + Settings → Updates & About)
 var ABOUT = null;
