@@ -201,6 +201,16 @@ Get-FileHash .\MXB-Server-Manager-*.zip -Algorithm SHA256
 
 The hash must match the line in `SHA256SUMS.txt`. Releases are built from the source by GitHub Actions (see `.github/workflows/release.yml`), and carry GitHub's build attestation: `gh attestation verify <zip> --repo portylol/mxbikes-server-no-portforward` shows which commit and workflow made it.
 
+## Code signing policy
+
+Releases are built from this repository by GitHub Actions (`.github/workflows/release.yml`) and, once approved by the SignPath Foundation, code-signed through it.
+
+- Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+- Committers and reviewers: [portylol](https://github.com/portylol) (Aidyn). Approver for each signed release: [portylol](https://github.com/portylol).
+- Only programs built by the release workflow from this repository's source are signed. Third-party files (Microsoft's WebView2 DLLs) keep their own publisher's signature.
+
+**Privacy:** apart from asking GitHub for the latest version number when the control panel opens (which sends nothing about you and can be switched off), this program doesn't transfer any information to other networked systems unless you set it up to (the Discord bot, webhooks) or click to (updates, downloads in the setup). The connections it makes, and what they carry, are listed under [What it does on your PC](#what-it-does-on-your-pc).
+
 ## Building from source
 
 The manager source is in `src\`, the control panel in `www\` and the setup wizard in `setup\`. Run **`build.bat`** to build `MxbManager.exe` and `setup\Setup.exe`: it uses the C# compiler that ships with Windows, so nothing extra needs installing. The app window uses Microsoft's WebView2 (the Edge engine that comes with Windows 10/11): its three DLLs from the official `Microsoft.Web.WebView2` NuGet package are in `lib\` (their hashes are in `THIRD_PARTY_NOTICES.txt`), and `build.bat` copies them next to the exe. Run **`package.bat`** to make the release zip and `SHA256SUMS.txt` in `dist\` (it never includes your config, players, stats or logs). Releases are made the same way by GitHub Actions from a version tag.
