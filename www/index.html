@@ -454,6 +454,8 @@ body:has(.savebar.show) #toast{bottom:86px}
         <div class="ssec">Updates</div>
         <div class="srow"><div class="sl"><b id="updTitle">Check for updates</b><small id="updSub">Looks on GitHub for a newer release.</small></div><div class="sc sw-c"><button class="b primary" id="updCheck">Check for updates</button></div></div>
         <div id="updNotes"></div>
+        <div class="ssec">Uninstall</div>
+        <div class="srow"><div class="sl"><b>Remove the MXB Server Manager</b><small>Removes the firewall rules it and its setup added (Windows asks for administrator permission once), its router port openings and its shortcuts, puts bans back in the game's blacklist, then closes and shows the manager folder. Delete that folder yourself afterwards: it holds your settings, players, bans and stats, so keep a copy if you may come back. Your MX Bikes server files aren't touched.</small></div><div class="sc sw-c"><button class="b danger" id="uninstallBtn">Uninstall…</button></div></div>
         <div class="ssec">Links</div>
         <div class="linkgrid">
           <a class="lcard" id="abDiscord" target="_blank" rel="noopener noreferrer"><b>💬 Discord server</b><small>Help, suggestions and other server hosts</small></a>
@@ -1139,7 +1141,8 @@ const SET_PAGES = [
     ["LogRetentionDays","int","Delete log files older than (days)","0 = keep forever."]]},
   {g:"Data", id:"data", ic:"🗑️", name:"Stored Data", desc:"Clear data the manager keeps. This can't be undone. Active bans always stay in force.", fields:[]},
   {g:"Data", id:"advanced", ic:"🛡️", name:"Administrator", desc:"", fields:[]},
-  {g:"", id:"about", ic:"ℹ️", name:"Updates & About", desc:"", fields:[]},
+  {g:"", id:"about", ic:"ℹ️", name:"Updates & About", desc:"", fields:[
+    ["CheckUpdates","bool","Check for updates when the control panel opens","Only asks GitHub which version is newest. Nothing about you or your server is sent. Off = it only checks when you click Check for updates. Updates are never installed unless you click Update now."]]},
 ];
 const SET_ALL = SET_PAGES.flatMap(p => p.fields);
 const getPath = (o, k) => k.split(".").reduce((x, p) => x == null ? x : x[p], o);
@@ -1262,15 +1265,16 @@ async function checkUpdate(manual){
   if(manual){ btn.disabled = true; $("#updSub").textContent = "Checking GitHub…"; }
   let r; try{ r = await api("/api/update/check", manual ? {} : undefined); }catch(e){ r = {ok:false, error:e.message}; }
   btn.disabled = false;
+  if(r.off){ $("#updTitle").textContent = "Automatic update checks are off"; $("#updSub").textContent = `You have ${r.current}. Click Check for updates to look on GitHub now.`; btn.textContent = "Check for updates"; btn.onclick = () => checkUpdate(true); return; }
   if(!r.ok){ $("#updTitle").textContent = "Couldn't check for updates"; $("#updSub").textContent = r.error; if(manual) toast(r.error, true); return; }
   $("#updPill").style.display = r.newer ? "" : "none";
   if(r.newer){
     $("#updTitle").textContent = `Version ${r.latest} is available`;
     if(r.canInstall){
-      $("#updSub").textContent = `You have ${r.current}. Click Update now: it downloads and installs by itself and the manager restarts. Your settings, players, bans and stats are kept, and the game server keeps running.`;
+      $("#updSub").textContent = `You have ${r.current}. Click Update now: it downloads, checks the download against the release's SHA-256 checksum, installs it and restarts the manager. Your settings, players, bans and stats are kept, and the game server keeps running.`;
       btn.textContent = "Update now"; btn.onclick = () => installUpdate(r.latest);
     } else {
-      $("#updSub").textContent = `You have ${r.current}. Download it from GitHub and run its Install.bat. Your settings, players, bans and stats are kept.`;
+      $("#updSub").textContent = `You have ${r.current}. Download it from GitHub, extract the zip and run its Setup.exe. Your settings, players, bans and stats are kept.`;
       btn.textContent = "Download update"; btn.onclick = () => window.open(r.url, "_blank");
     }
     $("#updNotes").innerHTML = r.notes ? `<div class="note small" style="white-space:pre-wrap;margin-top:10px"><b>What's new in ${esc(r.name||r.latest)}</b>\n${esc(r.notes)}</div>` : "";
@@ -1300,6 +1304,12 @@ function waitForRestart(){
 }
 $("#updCheck").onclick = () => checkUpdate(true);
 $("#fUpd").onclick = () => { showTab("settings"); if(curTab==="settings"){ showSetPage("about"); checkUpdate(true); } };
+$("#uninstallBtn").onclick = async () => {
+  if(!confirm("Uninstall the MXB Server Manager?\n\nThis removes its firewall rules, router port openings and shortcuts, then closes the manager. Players connected through it lose their connection. You delete the manager folder yourself afterwards.")) return;
+  let r; try{ r = await api("/api/manager/uninstall", {}); }catch(e){ r = {ok:false, error:e.message}; }
+  if(!r.ok){ toast(r.error || "Uninstall failed", true); return; }
+  document.body.innerHTML = `<div style="max-width:640px;margin:60px auto;font-family:Segoe UI,sans-serif;color:#e8eaf0"><h2>The MXB Server Manager is closing</h2><ul>${r.done.map(d=>`<li>${esc(d)}</li>`).join("")}</ul><p>Last step: delete the folder <b>${esc(r.folder)}</b> (it opens in Explorer). It holds your settings and player data.</p></div>`;
+};
 $("#updPill").onclick = () => { showTab("settings"); if(curTab==="settings") showSetPage("about"); };
 loadAbout(); setTimeout(() => checkUpdate(false), 4000);
 

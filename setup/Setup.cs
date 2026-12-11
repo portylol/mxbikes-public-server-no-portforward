@@ -23,7 +23,7 @@ namespace MxbSetup
 {
     static class Program
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.8";
         public const string DiscordUrl = "https://discord.gg/vu7sV8kNUc";
         public const string GitHubUrl = "https://github.com/portylol/mxbikes-server-no-portforward";
         public const string Email = "hvhh121411@gmail.com";
@@ -32,12 +32,15 @@ namespace MxbSetup
             new[] { "GitHub", GitHubUrl },
             new[] { Email, "mailto:" + Email } };
         [STAThread]
-        static void Main()
+        static int Main(string[] args)
         {
+            // elevated helper: Setup.exe --firewall <ports> <game exe> <manager exe> (Windows asks for administrator permission once)
+            if (args.Length == 4 && args[0] == "--firewall") return Wizard.FirewallRules(args[1], args[2], args[3]);
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Wizard());
+            return 0;
         }
     }
 
@@ -85,7 +88,9 @@ namespace MxbSetup
 
         public Wizard()
         {
-            payload = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "manager");
+            // Setup.exe sits next to "Setup files" (the release zip); older zips had it inside, next to "manager"
+            payload = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Setup files", "manager");
+            if (!Directory.Exists(payload)) payload = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "manager");
             Text = "MXB Server Manager Setup " + Program.Version;
             Font = new Font("Segoe UI", 9.75f);
             ClientSize = new Size(860, 600);
@@ -112,7 +117,7 @@ namespace MxbSetup
             {
                 Shown += delegate
                 {
-                    MessageBox.Show(this, "The setup files are missing.\n\nMake sure you extracted the WHOLE zip file first (right-click the zip → Extract All…), then run Install.bat from the extracted folder.", "Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(this, "The setup files are missing.\n\nMake sure you extracted the WHOLE zip file first (right-click the zip → Extract All…), then run Setup.exe from the extracted folder.", "Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     Close();
                 };
             }
@@ -733,7 +738,10 @@ namespace MxbSetup
                     string dir = Path.Combine(Path.GetTempPath(), "mxb-setup"); Directory.CreateDirectory(dir);
                     string msi = Path.Combine(dir, "playit-windows-x86_64-signed.msi");
                     Download(PlayitMsiUrl, msi, (g, t) => UI(() => lPlayit.Text = "Downloading playit… " + (t > 0 ? (g * 100 / t) + "%" : (g / 1024) + " KB")));
-                    UI(() => lPlayit.Text = "Installing playit. Follow its window…");
+                    // only run it if Windows confirms its code signature (playit signs its installer)
+                    if (!MxbShared.Trust.Signed(msi)) throw new Exception("the downloaded playit installer isn't validly signed, so it wasn't run");
+                    string by = MxbShared.Trust.Signer(msi);
+                    UI(() => lPlayit.Text = "Installing playit (signed by " + (by ?? "?") + "). Follow its window…");
                     var p = Process.Start(new ProcessStartInfo("msiexec.exe", "/i \"" + msi + "\"") { UseShellExecute = true });
                     if (p != null) p.WaitForExit();
                 }
@@ -794,7 +802,8 @@ namespace MxbSetup
                     Log("Saving settings (config.json) …");
                     WriteConfig(mgr, server, admin, pub, game, web);
 
-                    string launcher = Path.Combine(mgr, "MXB Manager.exe");
+                    string launcher = Path.Combine(mgr, "MxbManager.exe");   // it brings up a running manager by itself
+                    try { string old = Path.Combine(mgr, "MXB Manager.exe"); if (File.Exists(old)) { File.Delete(old); Log("Removed the old launcher (MXB Manager.exe)."); } } catch { }
                     if (desk || start) Log("Making shortcuts …");
                     if (desk) MakeShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "MXB Server Manager.lnk"), launcher, mgr, "Open the MX Bikes server manager");
                     if (start)
@@ -908,23 +917,31 @@ namespace MxbSetup
 
         static string Firewall(string gameExe, string managerExe, int pub, int game)
         {
-            string cmd = Path.Combine(Path.GetTempPath(), "mxb-setup-firewall.cmd");
-            File.WriteAllText(cmd,
-                "@echo off\r\n" +
-                "netsh advfirewall firewall delete rule name=\"MXB Server (UDP ports)\" >nul 2>&1\r\n" +
-                "netsh advfirewall firewall add rule name=\"MXB Server (UDP ports)\" dir=in action=allow protocol=UDP localport=" + pub + "," + game + " >nul\r\n" +
-                "netsh advfirewall firewall delete rule name=\"MXB Server (game)\" >nul 2>&1\r\n" +
-                "netsh advfirewall firewall add rule name=\"MXB Server (game)\" dir=in action=allow program=\"" + gameExe + "\" >nul\r\n" +
-                "netsh advfirewall firewall delete rule name=\"MXB Server (manager)\" >nul 2>&1\r\n" +
-                "netsh advfirewall firewall add rule name=\"MXB Server (manager)\" dir=in action=allow program=\"" + managerExe + "\" >nul\r\n");
             try
             {
-                var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + cmd + "\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
+                var p = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--firewall " + pub + "," + game + " \"" + gameExe + "\" \"" + managerExe + "\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
                 p.WaitForExit();
-                return p.ExitCode == 0 ? "  Firewall rules added." : "  The firewall command finished with code " + p.ExitCode + ". Windows may ask to allow the server the first time it starts.";
+                return p.ExitCode == 0 ? "  Firewall rules added." : "  Not every firewall rule could be added (code " + p.ExitCode + "). Windows may ask to allow the server the first time it starts.";
             }
             catch (Win32Exception) { return "  Skipped (permission was not given). Windows will ask to allow the server the first time it starts. Click Allow."; }
-            finally { try { File.Delete(cmd); } catch { } }
+        }
+
+        /// <summary>Runs elevated: the three inbound "allow" rules for the server (removed again by the manager's Uninstall).</summary>
+        public static int FirewallRules(string ports, string gameExe, string managerExe)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(ports, @"^\d{1,5}(,\d{1,5})*$")) return 2;
+            Func<string, int> netsh = a =>
+            {
+                var p = Process.Start(new ProcessStartInfo("netsh.exe", a) { UseShellExecute = false, CreateNoWindow = true });
+                p.WaitForExit(); return p.ExitCode;
+            };
+            int bad = 0;
+            foreach (var r in new[] { new[] { "MXB Server (UDP ports)", "protocol=UDP localport=" + ports }, new[] { "MXB Server (game)", "program=\"" + gameExe + "\"" }, new[] { "MXB Server (manager)", "program=\"" + managerExe + "\"" } })
+            {
+                netsh("advfirewall firewall delete rule name=\"" + r[0] + "\"");
+                if (netsh("advfirewall firewall add rule name=\"" + r[0] + "\" dir=in action=allow " + r[1]) != 0) bad++;
+            }
+            return bad;
         }
 
         // ------------------------------------------------------------------ done
@@ -952,8 +969,7 @@ namespace MxbSetup
         {
             if (cRunNow.Checked)
             {
-                string l = Path.Combine(ManagerDir, "MXB Manager.exe");
-                try { Process.Start(new ProcessStartInfo(File.Exists(l) ? l : Path.Combine(ManagerDir, "MxbManager.exe")) { WorkingDirectory = ManagerDir, UseShellExecute = true }); }
+                try { Process.Start(new ProcessStartInfo(Path.Combine(ManagerDir, "MxbManager.exe")) { WorkingDirectory = ManagerDir, UseShellExecute = true }); }
                 catch (Exception e) { Warn("Couldn't open the manager: " + e.Message); }
             }
             Close();

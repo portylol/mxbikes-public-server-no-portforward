@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration: paste this into the project's artifact configuration on signpath.io.
+     The workflow uploads a zip with MxbManager.exe and setup/Setup.exe; both are signed with Authenticode. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="MxbManager.exe">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="setup/Setup.exe">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

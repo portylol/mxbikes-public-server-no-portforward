@@ -1,6 +1,6 @@
 # MXB Server Manager
 
-Made by **Aidyn** · [Discord server](https://discord.gg/vu7sV8kNUc) · [GitHub](https://github.com/portylol/mxbikes-server-no-portforward) · Suggestions and bug reports: hvhh121411@gmail.com
+Made by **Aidyn** · [Discord server](https://discord.gg/vu7sV8kNUc) · [GitHub](https://github.com/portylol/mxbikes-server-no-portforward) · Suggestions and bug reports: hvhh121411@gmail.com · Free and open source ([MIT licence](LICENSE))
 
 A free control panel for an **MX Bikes dedicated server** on Windows. It runs next to your server and gives you:
 
@@ -22,7 +22,7 @@ A free control panel for an **MX Bikes dedicated server** on Windows. It runs ne
 - **Network**: an optional relay port with per-connection traffic, IP blocking, and playit.gg tunnel status.
 - **Logging you control**: turn each log type on or off and clear stored data per type from Settings.
 - **Its own app window** with Discord-style settings. The manager console and the game server window can both run in the background (tray icon).
-- **One-click updates**: Settings → Updates & About (or the footer) checks GitHub for a newer version. **Update now** downloads and installs it silently and restarts the manager. No setup wizard, and your settings, players, bans and stats are kept.
+- **One-click updates**: Settings → Updates & About (or the footer) checks GitHub for a newer version. Only when you click **Update now** does it download it, check it against the release's SHA-256 checksum, install it and restart the manager. No setup wizard, and your settings, players, bans and stats are kept.
 
 Everything is configured from the control panel. Nothing is tied to one person or one PC.
 
@@ -35,22 +35,22 @@ Everything is configured from the control panel. Nothing is tied to one person o
 
 ## Install
 
-1. Download the zip, **right-click it → Extract All…**, and open the extracted folder.
-2. Double-click **`Install.bat`**. The setup wizard opens and walks you through everything:
+1. Download `MXB-Server-Manager-<version>.zip` from [Releases](https://github.com/portylol/mxbikes-server-no-portforward/releases), **right-click it → Extract All…**, and open the extracted folder. (Optional: [check the download](#checking-a-download).)
+2. Double-click **`Setup.exe`**. The setup wizard opens and walks you through everything:
    - checks MX Bikes is on Steam (what you play with);
    - lets you pick the server and manager folders;
    - downloads the MX Bikes beta from the official mx-bikes.com website and opens its installer (this copy runs the server);
    - a few settings (admin name, ports, Windows Firewall);
    - playit.gg or port forwarding, so players can join;
    - installs the manager and makes desktop and Start menu shortcuts.
-   
-   If Windows says *"Windows protected your PC"*, click **More info → Run anyway**. That shows for any free program that isn't code-signed.
+
+   If Windows says *"Windows protected your PC"*, click **More info → Run anyway**. That shows for programs that aren't code-signed yet; code signing is being set up.
 3. Open **MXB Server Manager** from the desktop. The control panel opens in its own window. If that window can't start, it opens in your browser at `http://127.0.0.1:8770` instead.
 4. Click **Start** in the panel to run the server. The manager never starts the server by itself. Keep the manager running while people play. Closing the control panel window doesn't stop it: it keeps running in the tray (bottom-right, by the clock). Right-click the tray icon → **Quit manager** to close it.
 
 **Settings → Windows & Background** lets you hide the manager's console window and the MX Bikes server window. Everything keeps working: use the Console tab to see the server's output and type commands. If the manager quits, the server window comes back so you can still close it.
 
-To update, click **Update now** in Settings → Updates & About (from 1.2.1 on). On older versions, download the new zip and run `Install.bat` again. Your settings, players, bans and stats are kept either way.
+To update, click **Update now** in Settings → Updates & About. Or download the new zip and run its `Setup.exe` again. Your settings, players, bans and stats are kept either way.
 
 > To use the firewall features (blocking IPs at the Windows firewall), run the manager as administrator. Everything else works without it.
 
@@ -160,9 +160,50 @@ Add players to the whitelist from the Players tab or a player's card, then turn 
 | `logs\` | Daily log files (each type can be turned off in Settings). |
 | `backups\` | Automatic backups of server files the manager changes. |
 
+## What it does on your PC
+
+Everything below is in the source code in this repository; nothing is hidden or downloaded and run later.
+
+**Internet connections**
+
+| To | When | What is sent |
+|---|---|---|
+| `api.github.com` | When the control panel opens (switch: Settings → Updates & About → *Check for updates when the control panel opens*) and when you click Check for updates | Nothing about you or your server: it only reads the latest release's version number. |
+| `github.com` (release download) | Only when you click **Update now** | Nothing. The download is checked against the release's `SHA256SUMS.txt` before anything is replaced; once releases are code-signed, a signed manager only accepts an update signed by the same publisher. |
+| `discord.com`, `gateway.discord.gg` | Only if you turn the Discord bot on and give it your bot token | What the bot does for you: commands, log messages, DMs and roles in your own Discord server. |
+| Your Discord webhook URLs | Only for the log types you give a webhook | The log lines of those types. |
+| Your router (UPnP / NAT-PMP, inside your home network) | While the manager runs, if *Open the server ports on the router automatically* is on (default) | A request to forward the server's UDP ports; removed again when the manager closes. |
+| `www.mx-bikes.com` | Setup only, when you click to download the MX Bikes server | Nothing: it downloads PiBoSo's official installer and opens it for you. |
+| `github.com/playit-cloud` | Setup only, when you click to install playit | Nothing: it downloads playit's official installer and runs it only after Windows confirms its code signature. |
+
+The control panel listens only on `127.0.0.1` (this PC). The traffic relay listens on the relay port for MX Bikes players, if the relay is on. There is no telemetry, no analytics and no account.
+
+**Changes outside its own folder**
+
+- **Windows Firewall**: the setup adds three *allow* rules named `MXB Server (…)` for the server ports, the game server and the manager, after Windows asks you for administrator permission. If you block an IP in the manager (running as administrator), it adds `MXBMGR Block <ip>` rules.
+- **The game server's files**: `server.ini` (`blacklist=` / `whitelist=` lines), `blacklist.txt` and `whitelist.txt`, and it starts and stops the server. Backups go in `backups\`.
+- **Shortcuts**: on the desktop and in the Start menu, if you choose them in the setup.
+- **Registry**: only read: where Steam is installed (to find MX Bikes) and whether playit is installed. Nothing is written.
+- **Administrator rights**: never needed to run. Windows asks only when you choose the firewall rules in the setup, *Run as administrator* in the manager, or Uninstall.
+- Nothing starts with Windows, no service or driver is installed, and it doesn't touch your Steam game.
+
+**Uninstalling**
+
+Settings → Updates & About → **Uninstall…** removes the firewall rules (one administrator prompt), the router port openings and the shortcuts, puts bans back in the game's blacklist, closes the manager and shows its folder. Delete that folder yourself afterwards: it holds your settings and player data, so keep a copy if you might come back. Your MX Bikes server files aren't removed.
+
+## Checking a download
+
+Every release has a `SHA256SUMS.txt`. In PowerShell, in the folder with the zip:
+
+```powershell
+Get-FileHash .\MXB-Server-Manager-*.zip -Algorithm SHA256
+```
+
+The hash must match the line in `SHA256SUMS.txt`. Releases are built from the source by GitHub Actions (see `.github/workflows/release.yml`), and carry GitHub's build attestation: `gh attestation verify <zip> --repo portylol/mxbikes-server-no-portforward` shows which commit and workflow made it.
+
 ## Building from source
 
-The manager source is in `src\`; the setup wizard and launcher are in `setup\`. Run **`build.bat`** to build all three exes. It uses the C# compiler that ships with Windows, so nothing extra needs installing. The app window uses Microsoft's WebView2 (the Edge engine that comes with Windows 10/11): its three DLLs from the official `Microsoft.Web.WebView2` NuGet package are in `lib\`, and `build.bat` copies them next to the exe. Run **`package.bat`** to make the release zip in `dist\` (it never includes your config, players, stats or logs).
+The manager source is in `src\`, the control panel in `www\` and the setup wizard in `setup\`. Run **`build.bat`** to build `MxbManager.exe` and `setup\Setup.exe`: it uses the C# compiler that ships with Windows, so nothing extra needs installing. The app window uses Microsoft's WebView2 (the Edge engine that comes with Windows 10/11): its three DLLs from the official `Microsoft.Web.WebView2` NuGet package are in `lib\` (their hashes are in `THIRD_PARTY_NOTICES.txt`), and `build.bat` copies them next to the exe. Run **`package.bat`** to make the release zip and `SHA256SUMS.txt` in `dist\` (it never includes your config, players, stats or logs). Releases are made the same way by GitHub Actions from a version tag.
 
 ## Notes and limits
 

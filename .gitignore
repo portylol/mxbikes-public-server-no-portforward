@@ -1,0 +1,16 @@
+# built files (GitHub Actions builds the releases)
+/MxbManager.exe
+/setup/Setup.exe
+/MXB Manager.exe
+/Microsoft.Web.WebView2.Core.dll
+/Microsoft.Web.WebView2.WinForms.dll
+/WebView2Loader.dll
+/dist/
+# your own server data, never in the repository
+config.json
+config.json.bak
+players.json
+members.json
+stats.json
+logs/
+backups/

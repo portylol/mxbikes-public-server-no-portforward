@@ -33,14 +33,15 @@ namespace MxbManager
     public static class Updates
     {
         static object last; static long lastAt;
-        static string zipUrl, zipVer;
+        static string zipUrl, zipVer, sumsUrl;
         static volatile string state = "idle", detail = "";
         static volatile int percent;
 
         public static object Status() { return new { state, detail, percent }; }
 
-        /// <summary>One-click upgrade: downloads the latest release zip, stages it, then quits so a small hidden
-        /// script can copy the new files over this folder and start the manager again. No setup wizard.
+        /// <summary>One-click upgrade (only when you click Update now): downloads the latest release zip, checks it against
+        /// the release's SHA256SUMS.txt (and, once releases are code-signed, that the new manager is signed by the same publisher),
+        /// then quits while the new version copies itself over this folder and starts. No setup wizard, no scripts.
         /// Personal files (config, players, members, stats, logs, backups) are never touched.</summary>
         public static object Install()
         {
@@ -48,11 +49,11 @@ namespace MxbManager
             Check(true);
             if (zipUrl == null) return new { ok = false, error = "There's no newer version with a download to install." };
             if (Compare(zipVer, Program.Version) <= 0) return new { ok = false, error = "You already have the latest version." };
-            string url = zipUrl, ver = zipVer;
+            string url = zipUrl, ver = zipVer, sums = sumsUrl;
             state = "downloading"; detail = "Downloading version " + ver + " …"; percent = 0;
             new Thread(() =>
             {
-                try { Run(url, ver); }
+                try { Run(url, ver, sums); }
                 catch (Exception e)
                 {
                     state = "failed"; detail = "Update failed: " + e.Message;
@@ -64,13 +65,21 @@ namespace MxbManager
 
         static readonly string[] Keep = { "config.json", "config.json.bak", "players.json", "members.json", "stats.json" };
 
-        static void Run(string url, string ver)
+        static string Fetch(string url)
+        {
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "MXB-Server-Manager/" + Program.Version; req.Timeout = 20000;
+            using (var resp = req.GetResponse()) using (var sr = new StreamReader(resp.GetResponseStream())) return sr.ReadToEnd();
+        }
+
+        static void Run(string url, string ver, string sums)
         {
             string here = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
             string work = Path.Combine(Path.GetTempPath(), "MxbManagerUpdate");
             try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { }
             Directory.CreateDirectory(work);
             string zip = Path.Combine(work, "update.zip"), unz = Path.Combine(work, "files");
+            if (sums == null) throw new Exception("this release has no SHA256SUMS.txt, so the download can't be checked. Download it from GitHub and run its Setup.exe instead");
 
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var req = (HttpWebRequest)WebRequest.Create(url);
@@ -87,39 +96,67 @@ namespace MxbManager
                 }
             }
 
-            state = "installing"; detail = "Unpacking version " + ver + " …"; percent = 100;
+            state = "installing"; detail = "Checking the download …"; percent = 100;
+            string name = Uri.UnescapeDataString(Path.GetFileName(new Uri(url).LocalPath));
+            string want = MxbShared.Trust.HashFromSums(Fetch(sums), name);
+            if (want == null) throw new Exception("SHA256SUMS.txt doesn't list " + name + ". Nothing was changed");
+            string got2 = MxbShared.Trust.Sha256(zip);
+            if (got2 != want) throw new Exception("the download doesn't match the release's checksum (SHA-256 " + got2 + ", expected " + want + "). Nothing was changed");
+
+            detail = "Unpacking version " + ver + " …";
             System.IO.Compression.ZipFile.ExtractToDirectory(zip, unz);
-            // the release zip holds "<name>\Setup files\manager\..." - find the folder with the new manager in it
+            // the release zip holds "Setup files\manager\..." - find the folder with the new manager in it
             string staged = Directory.GetFiles(unz, "MxbManager.exe", SearchOption.AllDirectories)
                 .Select(Path.GetDirectoryName).OrderBy(x => x.Length).FirstOrDefault();
             if (staged == null || !Directory.Exists(Path.Combine(staged, "www"))) throw new Exception("the download doesn't look like an MXB Server Manager release");
+            string newExe = Path.Combine(staged, "MxbManager.exe"), mine = Process.GetCurrentProcess().MainModule.FileName;
+            if (MxbShared.Trust.Signed(mine))
+            {   // a signed manager only replaces itself with one signed by the same publisher
+                string a = MxbShared.Trust.Signer(mine), b = MxbShared.Trust.Signed(newExe) ? MxbShared.Trust.Signer(newExe) : null;
+                if (b == null || a != b) throw new Exception("the new version isn't signed by " + a + ". Nothing was changed");
+            }
             foreach (var k in Keep) { string f = Path.Combine(staged, k); if (File.Exists(f)) File.Delete(f); }
 
-            string launcher = Path.Combine(here, "MXB Manager.exe");
-            string start = File.Exists(Path.Combine(staged, "MXB Manager.exe")) ? launcher : Path.Combine(here, "MxbManager.exe");
-            int pid = Process.GetCurrentProcess().Id;
-            string log = Path.Combine(work, "update.log");
-            string bat = Path.Combine(work, "update.bat");
-            var sb = new StringBuilder();
-            sb.AppendLine("@echo off");
-            sb.AppendLine("rem MXB Server Manager silent update to " + ver);
-            sb.AppendLine(":wait");
-            sb.AppendLine("tasklist /FI \"PID eq " + pid + "\" 2>nul | find \"" + pid + "\" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)");
-            sb.AppendLine("robocopy \"" + staged + "\" \"" + here + "\" /E /R:10 /W:1 /XF " + string.Join(" ", Keep) + " /XD logs backups > \"" + log + "\"");
-            sb.AppendLine("start \"\" \"" + start + "\"");
-            File.WriteAllText(bat, sb.ToString(), Encoding.Default);
-
-            Events.Add("info", "manager", "Updating to " + ver + ": the manager restarts by itself in a few seconds");
+            Events.Add("info", "manager", "Updating to " + ver + " (download checked: SHA-256 " + want.Substring(0, 12) + "…): the manager restarts by itself in a few seconds");
             detail = "Restarting into version " + ver + " …";
-            var psi = new ProcessStartInfo("cmd.exe", "/c \"\"" + bat + "\"\"") { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = work };
-            Process.Start(psi);
+            Process.Start(new ProcessStartInfo(newExe, "--apply-update \"" + here + "\" " + Process.GetCurrentProcess().Id) { UseShellExecute = false, WorkingDirectory = staged });
             Thread.Sleep(1500); // lets the panel show "restarting"
             Program.CleanupOnExit(); Program.Shutdown();
+        }
+
+        /// <summary>Runs in the NEW version, from the unpacked download: waits for the old manager to close, copies the new
+        /// files over its folder (never config, players, members, stats, logs or backups), then starts it.</summary>
+        public static int Apply(string[] args)
+        {
+            string staged = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar), here = args[1];
+            int pid; int.TryParse(args.Length > 2 ? args[2] : "", out pid);
+            var log = new StringBuilder("Update from " + staged + " to " + here + "\r\n");
+            try { if (pid > 0) Process.GetProcessById(pid).WaitForExit(60000); } catch { }
+            Thread.Sleep(500);
+            int failed = 0;
+            foreach (var f in Directory.GetFiles(staged, "*", SearchOption.AllDirectories))
+            {
+                string rel = f.Substring(staged.Length + 1);
+                string top = rel.Split(Path.DirectorySeparatorChar)[0];
+                if (Keep.Contains(rel, StringComparer.OrdinalIgnoreCase) || top.Equals("logs", StringComparison.OrdinalIgnoreCase) || top.Equals("backups", StringComparison.OrdinalIgnoreCase)) continue;
+                string dst = Path.Combine(here, rel);
+                bool ok = false;
+                for (int i = 0; i < 20 && !ok; i++)
+                {
+                    try { Directory.CreateDirectory(Path.GetDirectoryName(dst)); File.Copy(f, dst, true); ok = true; }
+                    catch (Exception e) { if (i == 19) log.AppendLine("FAILED " + rel + ": " + e.Message); else Thread.Sleep(500); }
+                }
+                if (ok) log.AppendLine("copied " + rel); else failed++;
+            }
+            try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(staged.TrimEnd(Path.DirectorySeparatorChar)) ?? staged, "update.log"), log.ToString()); } catch { }
+            try { Process.Start(new ProcessStartInfo(Path.Combine(here, "MxbManager.exe")) { WorkingDirectory = here, UseShellExecute = true }); } catch { }
+            return failed == 0 ? 0 : 1;
         }
 
         /// <summary>Asks GitHub for the latest release and compares it with this version.</summary>
         public static object Check(bool force)
         {
+            if (!force && !Program.Cfg.CheckUpdates) return new { ok = true, off = true, current = Program.Version };   // Settings: only when you click
             if (!force && last != null && U.Now() - lastAt < 10 * 60 * 1000) return last;
             object r;
             try
@@ -133,15 +170,16 @@ namespace MxbManager
                 string tag = Convert.ToString(d["tag_name"]), url = Convert.ToString(d["html_url"]);
                 string notes = d.ContainsKey("body") && d["body"] != null ? Convert.ToString(d["body"]) : "";
                 bool newer = Compare(tag, Program.Version) > 0;
-                zipUrl = null; zipVer = tag.TrimStart('v', 'V');
+                zipUrl = null; sumsUrl = null; zipVer = tag.TrimStart('v', 'V');
                 if (d.ContainsKey("assets") && d["assets"] is System.Collections.ArrayList)
                     foreach (var a in (System.Collections.ArrayList)d["assets"])
                     {
                         var ad = a as Dictionary<string, object>; if (ad == null) continue;
                         string an = Convert.ToString(ad["name"]), au = Convert.ToString(ad["browser_download_url"]);
                         if (an.StartsWith("MXB-Server-Manager", StringComparison.OrdinalIgnoreCase) && an.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) zipUrl = au;
+                        if (an.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase)) sumsUrl = au;
                     }
-                r = new { ok = true, current = Program.Version, latest = tag.TrimStart('v', 'V'), newer, url, canInstall = newer && zipUrl != null, notes = notes.Length > 1500 ? notes.Substring(0, 1500) + "…" : notes, name = d.ContainsKey("name") ? Convert.ToString(d["name"]) : tag };
+                r = new { ok = true, current = Program.Version, latest = tag.TrimStart('v', 'V'), newer, url, canInstall = newer && zipUrl != null && sumsUrl != null, notes = notes.Length > 1500 ? notes.Substring(0, 1500) + "…" : notes, name = d.ContainsKey("name") ? Convert.ToString(d["name"]) : tag };
                 Events.Add("info", "manager", newer ? "Update available: " + tag + " (you have " + Program.Version + ")" : "Update check: you have the latest version (" + Program.Version + ")");
             }
             catch (Exception e)

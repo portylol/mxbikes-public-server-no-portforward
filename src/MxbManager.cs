@@ -31,6 +31,7 @@ namespace MxbManager
         public int InternalPort = 54212;        // game listens here when relay is on
         public int WebPort = 8770;
         public bool OpenBrowser = true;          // open the control panel when the manager starts
+        public bool CheckUpdates = true;         // ask GitHub for the latest version when the control panel opens (off = only when you click)
         public bool AppWindow = true;            // control panel in its own app window (WebView2) instead of the browser
         public bool HideManagerConsole = false;  // run the manager's console window in the background (tray icon)
         public bool HideServerWindow = false;    // run the dedicated server's window in the background
@@ -1970,6 +1971,91 @@ namespace MxbManager
         }
     }
 
+    // ------------------------------------------------------------------ uninstall: undo what the manager and its setup changed outside this folder
+    public static class Uninstall
+    {
+        static readonly string[] SetupRules = { "MXB Server (UDP ports)", "MXB Server (game)", "MXB Server (manager)" };
+        static string Desktop { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "MXB Server Manager.lnk"); } }
+        static string MenuDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "MXB Server Manager"); } }
+
+        static string ShortcutTarget(string lnk, string setTo = null)
+        {
+            try
+            {
+                Type t = Type.GetTypeFromProgID("WScript.Shell");
+                object sh = Activator.CreateInstance(t);
+                object sc = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+                var st = sc.GetType();
+                string cur = (string)st.InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, sc, null);
+                if (setTo != null)
+                {
+                    st.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { setTo });
+                    st.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
+                }
+                return cur;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>1.2.1 and older started through a small "MXB Manager.exe" launcher. It's gone: point its shortcuts at
+        /// MxbManager.exe (which now brings up a running manager by itself) and delete it.</summary>
+        public static void RetireLauncher()
+        {
+            try
+            {
+                string l = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MXB Manager.exe");
+                if (!File.Exists(l)) return;
+                string me = Process.GetCurrentProcess().MainModule.FileName;
+                foreach (var lnk in new[] { Desktop, Path.Combine(MenuDir, "MXB Server Manager.lnk") })
+                    if (File.Exists(lnk) && string.Equals(ShortcutTarget(lnk), l, StringComparison.OrdinalIgnoreCase)) ShortcutTarget(lnk, me);
+                File.Delete(l);
+                Events.Add("info", "manager", "Removed the old launcher (MXB Manager.exe): the shortcuts open MxbManager.exe now");
+            }
+            catch (Exception e) { Log.Debug("manager", "launcher: " + e.Message); }
+        }
+
+        /// <summary>Elevated helper (MxbManager.exe --remove-firewall-rules): deletes every firewall rule the manager or its setup made.</summary>
+        public static int RemoveFirewallRules()
+        {
+            foreach (var r in SetupRules) U.Run("netsh.exe", "advfirewall firewall delete rule name=\"" + r + "\"");
+            string cfg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json");
+            try
+            {
+                var c = U.Json().Deserialize<Config>(File.ReadAllText(cfg));
+                foreach (var b in c.FirewallBlocks ?? new List<FwRule>()) U.Run("netsh.exe", "advfirewall firewall delete rule name=\"MXBMGR Block " + b.Ip + "\"");
+            }
+            catch { }
+            return 0;
+        }
+
+        /// <summary>Settings → Updates & About → Uninstall: removes the firewall rules (one administrator prompt), router port
+        /// openings and shortcuts, puts bans back in the game's blacklist, closes the manager and shows its folder to delete.
+        /// The game server, its files and the manager folder (with your settings and player data) are left for you to delete.</summary>
+        public static object Run()
+        {
+            var done = new List<string>();
+            try
+            {
+                var p = Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "--remove-firewall-rules") { Verb = U.IsAdmin() ? "" : "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
+                p.WaitForExit(30000);
+                done.Add("Removed the Windows Firewall rules the manager and its setup added");
+            }
+            catch { done.Add("Firewall rules were NOT removed (the administrator prompt was declined): remove the rules named \"MXB Server…\" and \"MXBMGR Block…\" in Windows Defender Firewall"); }
+            foreach (var lnk in new[] { Desktop }) try { if (File.Exists(lnk)) { File.Delete(lnk); done.Add("Removed the desktop shortcut"); } } catch { }
+            try { if (Directory.Exists(MenuDir)) { Directory.Delete(MenuDir, true); done.Add("Removed the Start menu shortcuts"); } } catch { }
+            done.Add("Router port openings (UPnP) are removed and bans written back to the game's blacklist as the manager closes");
+            Events.Add("warn", "manager", "Uninstalling: " + string.Join("; ", done));
+            string dir = Program.ManagerDir;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Thread.Sleep(1500);
+                try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + dir + "\"") { UseShellExecute = true }); } catch { }
+                Program.CleanupOnExit(); Program.Shutdown();
+            });
+            return new { ok = true, done, folder = dir };
+        }
+    }
+
     // ------------------------------------------------------------------ firewall (Windows Defender Firewall)
     public static class Firewall
     {
@@ -2407,7 +2493,10 @@ namespace MxbManager
                 case "/api/update/check": return Updates.Check(method == "POST");
                 case "/api/update/install": if (method != "POST") return new { ok = false, error = "Use POST" }; return Updates.Install();
                 case "/api/update/status": return Updates.Status();
-                case "/api/ui/show":   // used by "MXB Manager.exe" when the manager is already running
+                case "/api/manager/uninstall":
+                    if (method != "POST") return new { ok = false, error = "Use POST" };
+                    return Uninstall.Run();
+                case "/api/ui/show":   // used when MxbManager.exe is started while it's already running
                     Program.OpenUi(Program.UiUrl ?? "http://127.0.0.1:" + c.WebPort + "/");
                     return Ok();
                 case "/api/config":
@@ -2661,7 +2750,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
     // ------------------------------------------------------------------ main
     public static class Program
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.8";
         public static Config Cfg;
         public static string ManagerDir;
         static string cfgPath;
@@ -2698,6 +2787,8 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length >= 2 && args[0] == "--apply-update") return Updates.Apply(args);         // the new version copying itself in (Update now)
+            if (args.Length >= 1 && args[0] == "--remove-firewall-rules") return Uninstall.RemoveFirewallRules();   // elevated helper for Uninstall
             string exeDir = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
             ManagerDir = Directory.Exists(Path.Combine(exeDir, "www")) ? exeDir : Path.GetDirectoryName(exeDir);
             cfgPath = Path.Combine(ManagerDir, "config.json");
@@ -2705,6 +2796,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
             catch (Exception e) { Cfg = new Config(); Con.Show(); Console.WriteLine("config.json is invalid (" + e.Message + "), using defaults."); }
             // The manager is a window-less program: its console exists only while "run in the background" is off
             // (Windows Terminal ignores requests to hide a console, so it is created and removed instead).
+            if (!args.Contains("--wait-port") && ShowRunning()) return 0;   // already running: bring its window up instead
             if (!Cfg.HideManagerConsole) Con.Show();
             if (string.IsNullOrEmpty(Cfg.ServerDir)) Cfg.ServerDir = Path.GetDirectoryName(ManagerDir);
             if (string.IsNullOrEmpty(Cfg.ModsDir)) Cfg.ModsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"PiBoSo\MX Bikes\mods");
@@ -2739,6 +2831,7 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
 
             Log.Init(ManagerDir);
             Log.Cleanup(Cfg.LogRetentionDays);
+            Uninstall.RetireLauncher();
 
             ServerLog.Init(ManagerDir);
             if (Cfg.Discord == null) Cfg.Discord = new DiscordConfig();
@@ -2810,6 +2903,24 @@ foreach (var kv in new[] { new[] { "Ticket category", d.TicketCategoryId }, new[
         static EventWaitHandle quitSignal;   // kept in a field so it isn't garbage-collected
         static int cleanedUp;
         /// <summary>Runs once when the manager closes (console X, tray Quit, or a restart as administrator).</summary>
+        /// <summary>If this manager is already running, asks it to show its window (or opens the panel in the browser) and returns true.</summary>
+        static bool ShowRunning()
+        {
+            var me = Process.GetCurrentProcess();
+            string exe = me.MainModule.FileName;
+            foreach (var p in Process.GetProcessesByName(me.ProcessName))
+            {
+                if (p.Id == me.Id) continue;
+                bool same; try { same = string.Equals(Path.GetFullPath(p.MainModule.FileName), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase); } catch { same = true; }
+                if (!same) continue;
+                string ui = "http://127.0.0.1:" + Cfg.WebPort + "/";
+                try { var req = (HttpWebRequest)WebRequest.Create(ui + "api/ui/show"); req.Timeout = 4000; req.Proxy = null; using (req.GetResponse()) { } }
+                catch { try { Process.Start(new ProcessStartInfo(ui) { UseShellExecute = true }); } catch { } }
+                return true;
+            }
+            return false;
+        }
+
         public static void CleanupOnExit()
         {
             if (Interlocked.Exchange(ref cleanedUp, 1) == 1) return;

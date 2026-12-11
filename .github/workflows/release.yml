@@ -1,0 +1,97 @@
+# Builds a release from a version tag (git tag v1.2.8 && git push origin v1.2.8):
+#   1. builds MxbManager.exe and Setup.exe from this commit with the C# compiler that comes with Windows
+#   2. code-signs them through SignPath, once SignPath is set up (repository variables SIGNPATH_ORGANIZATION_ID,
+#      SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG and the secret SIGNPATH_API_TOKEN); until then this step is skipped
+#   3. packages MXB-Server-Manager-<version>.zip and SHA256SUMS.txt
+#   4. records GitHub's build provenance (attestation) for them: gh attestation verify <file> --repo <this repo>
+#   5. creates the GitHub release with both files. It refuses to overwrite a release that already exists.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write       # create the release
+  id-token: write       # build provenance
+  attestations: write   # build provenance
+
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version in the code matches the tag
+        shell: pwsh
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          if (-not (Select-String -Path package.bat -SimpleMatch "set VER=$v" -Quiet)) { throw "package.bat says another version than $v" }
+          if (-not (Select-String -Path src\MxbManager.cs -SimpleMatch "Version = `"$v`"" -Quiet)) { throw "src\MxbManager.cs says another version than $v" }
+          if (-not (Select-String -Path src\AssemblyInfo.cs -SimpleMatch "`"$v.0`"" -Quiet)) { throw "src\AssemblyInfo.cs says another version than $v" }
+          gh release view '${{ github.ref_name }}' --repo '${{ github.repository }}' 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "Release ${{ github.ref_name }} already exists: not overwriting it" }
+          exit 0
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Build
+        shell: cmd
+        run: build.bat
+
+      - name: Upload the unsigned programs for signing
+        id: unsigned
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: |
+            MxbManager.exe
+            setup/Setup.exe
+
+      - name: Code-sign with SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Use the signed programs
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: |
+          Copy-Item signed\MxbManager.exe MxbManager.exe -Force
+          Copy-Item signed\setup\Setup.exe setup\Setup.exe -Force
+          foreach ($f in 'MxbManager.exe', 'setup\Setup.exe') {
+            $s = Get-AuthenticodeSignature $f
+            if ($s.Status -ne 'Valid') { throw "$f isn't validly signed: $($s.Status)" }
+            "$f signed by $($s.SignerCertificate.Subject)"
+          }
+
+      - name: Package
+        shell: cmd
+        run: package.bat nobuild
+
+      - name: Record build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/MXB-Server-Manager-*.zip
+            MxbManager.exe
+            setup/Setup.exe
+
+      - name: Create the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          $notes = if (Test-Path RELEASE_NOTES.md) { 'RELEASE_NOTES.md' } else { $null }
+          $ghArgs = @('${{ github.ref_name }}', "dist\MXB-Server-Manager-$v.zip", 'dist\SHA256SUMS.txt', '--title', "MXB Server Manager $v", '--repo', '${{ github.repository }}')
+          if ($notes) { $ghArgs += @('--notes-file', $notes) } else { $ghArgs += '--generate-notes' }
+          gh release create @ghArgs
